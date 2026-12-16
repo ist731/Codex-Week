@@ -20,15 +20,35 @@ codesign --verify --deep --strict --verbose=2 "$app"
 ditto -c -k --keepParent "$app" build/CodexWeek-macOS-universal.zip
 unzip -t build/CodexWeek-macOS-universal.zip
 if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
-  # Verify that the exact packaged application launches with no user account.
+  # Run the packaged binary with an isolated fake Codex CLI. No account login.
   smoke=$(mktemp -d)
   ditto -x -k build/CodexWeek-macOS-universal.zip "$smoke"
   codesign --verify --deep --strict "$smoke/Codex Week.app"
-  "$smoke/Codex Week.app/Contents/MacOS/CodexWeek" &
+  cat > "$smoke/codex" <<'STUB'
+#!/bin/bash
+set -eu
+[[ "$*" == "app-server --stdio" ]]
+read -r request
+[[ "$request" == *initialize* ]]
+echo '{"id":1,"result":{}}'
+read -r ready
+[[ "$ready" == *initialized* ]]
+read -r request
+[[ "$request" == *excludeResetCreditDetails* ]]
+echo '{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":70,"windowDurationMins":300},"credits":{"balance":"17.8"}}}}'
+touch "$WEEK_SMOKE/ack"
+STUB
+  chmod 700 "$smoke/codex"
+  WEEK_SMOKE="$smoke" PATH="$smoke:$PATH" "$smoke/Codex Week.app/Contents/MacOS/CodexWeek" &
   pid=$!
-  sleep 4
+  for i in {1..20}; do
+    [[ -f "$smoke/ack" ]] && break
+    sleep 1
+  done
+  sleep 2
   kill -0 "$pid"
   kill "$pid"
   wait "$pid" || test "$?" -eq 143
-  echo "Packaged application launch OK on $(uname -m)"
+  test -f "$smoke/ack"
+  echo "Packaged application launch and CLI handshake OK on $(uname -m)"
 fi

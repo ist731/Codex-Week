@@ -136,6 +136,10 @@ func runTests() throws {
     }
     func capture(_ name: String) throws {
         let view = menu.content.view
+        view.wantsLayer = true
+        view.effectiveAppearance.performAsCurrentDrawingAppearance {
+            view.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        }
         view.layoutSubtreeIfNeeded()
         guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { fatalError("Missing surface") }
         view.cacheDisplay(in: view.bounds, to: bitmap)

@@ -7,6 +7,8 @@
 
 **[Скачать для Windows x64](https://github.com/ist731/Codex-Week/releases/latest/download/CodexWeek.exe)** · **[Скачать для macOS](https://github.com/ist731/Codex-Week/releases/latest/download/CodexWeek-macOS-universal.zip)** · [Все версии](https://github.com/ist731/Codex-Week/releases)
 
+Для работы нужен [Codex CLI от OpenAI](https://github.com/openai/codex) со входом через ChatGPT. [Как установить и проверить](#установка)
+
 <p>
   <img src="docs/windows.png" width="270" alt="В меню Windows осталось 8% на пять часов и 68% на неделю">
   <img src="docs/settings.png" width="255" alt="Настройки видимых показателей, разделителя и кнопок">
@@ -35,10 +37,20 @@
 
 ## Установка
 
-Нужны [Codex CLI](https://developers.openai.com/codex/cli/) и вход через ChatGPT на том компьютере, где будет работать индикатор. Если CLI ещё не авторизован, запустите `codex login`. Набор показателей зависит от того, что возвращает Codex для вашего аккаунта.
+### 1. Проверьте Codex CLI
 
-- **Windows 11 x64** · Сохраните `CodexWeek.exe` в постоянную папку и запустите. Требуется .NET Framework 4.8 и основная горизонтальная панель задач. [Подробности для Windows](windows/README.md).
-- **macOS 13 и новее** · Распакуйте ZIP, перенесите `Codex Week.app` в «Программы» и откройте. Один пакет содержит код для Intel и Apple Silicon. Окно в Dock не появляется, ищите значок терминала в строке меню.
+Codex Week получает данные через [Codex CLI](https://developers.openai.com/codex/cli/) на том же компьютере. Откройте «Терминал» на Mac или PowerShell на Windows и выполните `codex --version`. Если видите номер версии, повторная установка не нужна.
+
+Если команда не найдена, [установите Codex CLI по инструкции OpenAI на GitHub](https://github.com/openai/codex#installing-and-running-codex-cli). Выберите команду для своей системы, затем откройте новое окно терминала.
+
+Выполните `codex login status`. Если вход через ChatGPT уже выполнен, переходите к следующему шагу. Для первого входа запустите `codex login` и завершите [авторизацию в браузере](https://developers.openai.com/codex/auth/).
+
+### 2. Запустите Codex Week
+
+- **Windows 11 x64** · Сохраните `CodexWeek.exe` в постоянную папку и запустите. Нужны .NET Framework 4.8 и основная горизонтальная панель задач. [Подробности для Windows](windows/README.md).
+- **macOS 13 и новее** · Распакуйте ZIP, перенесите `Codex Week.app` в «Программы» и откройте. Отдельного установщика нет. Один архив подходит для Intel и Apple Silicon. Значок терминала появится в строке меню вверху экрана. В Dock значка нет.
+
+Нажмите на значок и выберите «Обновить». Набор показателей зависит от аккаунта. При обновлении самой утилиты сначала выберите «Выход» в её меню, затем замените старую копию и запустите новую.
 
 Windows EXE без цифровой подписи. На Mac используется локальная подпись ad hoc без нотариального заверения Apple. Система может предупредить о неизвестном разработчике или заблокировать запуск. Проверяйте источник и SHA-256 в релизе. Также можно собрать программу самостоятельно.
 

@@ -1,6 +1,10 @@
 # Codex Week для Windows
 
-Индикатор лимитов Codex для основной горизонтальной панели задач Windows 11 x64. Требуются .NET Framework 4.8 и установленный Codex CLI с действующим входом через ChatGPT.
+Индикатор лимитов Codex для основной горизонтальной панели задач Windows 11 x64. Требуются .NET Framework 4.8 и [Codex CLI от OpenAI](https://github.com/openai/codex) со входом через ChatGPT.
+
+## Перед первым запуском
+
+В PowerShell выполните `codex --version`. Если команда не найдена, [установите Codex CLI для Windows](https://github.com/openai/codex#installing-and-running-codex-cli) и откройте новое окно PowerShell. Проверьте вход командой `codex login status`. Для первого входа выполните `codex login` и завершите авторизацию через ChatGPT в браузере.
 
 ## Как пользоваться
 

@@ -2,6 +2,51 @@ import AppKit
 import QuartzCore
 import ServiceManagement
 
+// Rotate the path around the centre of its circle. The view and its layer stay
+// fixed, regardless of the anchor point chosen by AppKit for a button subview.
+final class RefreshGlyph: NSView {
+    private var timer: Timer?
+    private(set) var angle: CGFloat = 0
+    var spinning: Bool { timer?.isValid == true }
+    func start() {
+        guard !spinning else { return }
+        let start = ProcessInfo.processInfo.systemUptime
+        let clock = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] clock in
+            guard let self else { clock.invalidate(); return }
+            let elapsed = ProcessInfo.processInfo.systemUptime - start
+            self.angle = -2 * .pi * CGFloat(elapsed.truncatingRemainder(dividingBy: 0.9) / 0.9)
+            self.needsDisplay = true
+        }
+        timer = clock
+        RunLoop.main.add(clock, forMode: .common)
+    }
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+        angle = 0
+        needsDisplay = true
+    }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    func path(at radians: CGFloat) -> NSBezierPath {
+        let arrow = NSBezierPath()
+        arrow.appendArc(withCenter: .zero, radius: 5.2, startAngle: 146, endAngle: 90, clockwise: true)
+        arrow.move(to: NSPoint(x: -2.2, y: 7.0))
+        arrow.line(to: NSPoint(x: 0.2, y: 5.2))
+        arrow.line(to: NSPoint(x: -2.2, y: 3.1))
+        arrow.lineCapStyle = .round
+        arrow.lineJoinStyle = .round
+        arrow.lineWidth = 1.25
+        var transform = AffineTransform(translationByX: bounds.midX, byY: bounds.midY)
+        transform.rotate(byRadians: radians)
+        arrow.transform(using: transform)
+        return arrow
+    }
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.labelColor.setStroke()
+        path(at: angle).stroke()
+    }
+}
+
 final class Action: NSButton {
     var handler: () -> Void = {}
     @objc func runAction() { if isEnabled { handler() } }
@@ -16,10 +61,13 @@ final class Menu: NSObject, NSPopoverDelegate {
     var notice = "", error = ""
     var settings = false, confirming = false, busy = false, writing = false
     var due = Date.distantPast
+    private var nextUpdate = Date().addingTimeInterval(30)
+    private var checkingUpdate = false
+    private var pendingUpdate: StagedUpdate?
     let testing: Bool
     var timer: Timer?
     var actions = [String: Action]()
-    private var spinner: NSImageView?
+    private var spinner: RefreshGlyph?
 
     init(testing: Bool = false) {
         self.testing = testing
@@ -46,18 +94,35 @@ final class Menu: NSObject, NSPopoverDelegate {
         guard let button = item.button else { return }
         paint()
         pop.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        if busy && pop.isShown { spinner?.start() }
     }
 
     func popoverDidClose(_ notification: Notification) {
         settings = false
         confirming = false
         notice = ""
-        spinner?.layer?.removeAllAnimations()
+        spinner?.stop()
         paint()
     }
 
     func tick(_ now: Date = Date()) {
         guard !busy else { return }
+        if !testing && !pop.isShown && !confirming && !writing {
+            if pendingUpdate != nil {
+                if applyUpdate() { NSApp.terminate(nil); return }
+            } else if !checkingUpdate && (now >= nextUpdate || nextUpdate.timeIntervalSince(now) > 21601) {
+                checkingUpdate = true
+                Task { @MainActor [weak self] in
+                    defer { self?.checkingUpdate = false }
+                    do {
+                        self?.pendingUpdate = try await StagedUpdate.check()
+                        self?.nextUpdate = Date().addingTimeInterval(21600)
+                    } catch {
+                        self?.nextUpdate = Date().addingTimeInterval(3600)
+                    }
+                }
+            }
+        }
         if let snapshot = data, !snapshot.valid(until: now) {
             data = snapshot.cached(now)
             confirming = false
@@ -65,6 +130,19 @@ final class Menu: NSObject, NSPopoverDelegate {
             paint()
         }
         if !confirming && (now >= due || due.timeIntervalSince(now) > 181) { fetch() }
+    }
+
+    private func applyUpdate() -> Bool {
+        guard let update = pendingUpdate else { return false }
+        pendingUpdate = nil
+        do {
+            try update.install(over: Bundle.main.bundleURL, launch: StagedUpdate.launch)
+            return true
+        } catch {
+            notice = "Не удалось обновить приложение. Проверьте права на папку."
+            nextUpdate = Date().addingTimeInterval(21600)
+            return false
+        }
     }
 
     func fetch(prepare: Bool = false, attempt: Attempt? = nil) {
@@ -126,7 +204,7 @@ final class Menu: NSObject, NSPopoverDelegate {
         item.button?.attributedTitle = title
         item.button?.toolTip = nil
         actions.removeAll()
-        spinner?.layer?.removeAllAnimations()
+        spinner?.stop()
         spinner = nil
         let width: CGFloat = 278, h: CGFloat = options.compact ? 26 : 34, gap: CGFloat = options.compact ? 4 : 7
         var rows: [(NSView, CGFloat, CGFloat, CGFloat)] = []
@@ -227,18 +305,10 @@ final class Menu: NSObject, NSPopoverDelegate {
             if !notice.isEmpty { label(notice) }
             y += 4
             let refresh = button("refresh", "     Обновить", !busy) { $0.fetch() }
-            let icon = NSImageView(image: NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: nil) ?? NSImage())
-            icon.frame = NSRect(x: width / 2 - 43, y: (h - 16) / 2, width: 16, height: 16)
-            icon.wantsLayer = true
+            let icon = RefreshGlyph(frame: NSRect(x: width / 2 - 43, y: (h - 16) / 2, width: 16, height: 16))
             refresh.addSubview(icon)
-            if busy {
-                let rotation = CABasicAnimation(keyPath: "transform.rotation")
-                rotation.toValue = -2 * Double.pi
-                rotation.duration = 0.9
-                rotation.repeatCount = .infinity
-                icon.layer?.add(rotation, forKey: "refresh")
-                spinner = icon
-            }
+            spinner = icon
+            if busy && pop.isShown { icon.start() }
             row(refresh, h)
             if options.divider {
                 let separator = NSBox()

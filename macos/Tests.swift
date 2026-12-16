@@ -1,10 +1,55 @@
 import AppKit
+import CryptoKit
+
+func testPackage() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("WeekUpgrade-" + UUID().uuidString)
+    let old = root.appendingPathComponent("Codex Week.app")
+    try fm.createDirectory(at: old, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    let marker = old.appendingPathComponent("original")
+    try Data([42]).write(to: marker)
+    let bytes = try Data(contentsOf: URL(fileURLWithPath: "build/" + Release.archive))
+    let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+    let source = Bundle(url: URL(fileURLWithPath: "build/Codex Week.app"))!
+    let version = source.object(forInfoDictionaryKey: "CFBundleShortVersionString") as! String
+    let release = Release(version: version, digest: digest)
+    precondition((try? release.verify(bytes + Data([1]))) == nil)
+    let staged = try StagedUpdate.stage(bytes, release: release, app: old)
+    do {
+        try staged.install(over: old) { _ in throw UpdateError.install }
+        fatalError("Missing rollback")
+    } catch { precondition(fm.fileExists(atPath: marker.path)) }
+    try staged.install(over: old) { target in
+        precondition(fm.isExecutableFile(atPath: target.appendingPathComponent("Contents/MacOS/CodexWeek").path))
+        precondition(fm.fileExists(atPath: target.appendingPathComponent("Contents/Resources/Update.cer").path))
+    }
+    precondition(!fm.fileExists(atPath: marker.path))
+    print("Signed app staging, modified archive rejection, installation and rollback passed")
+}
 
 func runTests() throws {
+    if CommandLine.arguments.contains("--test-package") { try testPackage(); return }
     var total = 0
     func check(_ value: Bool, _ why: String = #function, line: Int = #line) {
         total += 1
         if !value { fatalError("\(why) at \(line)") }
+    }
+    let manifest = try Data(contentsOf: URL(fileURLWithPath: "../release/test-manifest.txt"))
+    let cert = try Data(contentsOf: URL(fileURLWithPath: "../release/Update.cer"))
+    let newer = try Release.parse(manifest, current: "0.0.0", certificate: cert)
+    check(newer?.version == "0.0.1")
+    try newer!.verify(Data("b".utf8))
+    let same = try Release.parse(manifest, current: "0.0.1", certificate: cert)
+    let older = try Release.parse(manifest, current: "1.0.1", certificate: cert)
+    check(same == nil && older == nil)
+    for i in [0, 14, 33, 144, 233, 568, manifest.count - 2] {
+        var tampered = manifest
+        tampered[i] ^= 1
+        do {
+            _ = try Release.parse(tampered, current: "0.0.0", certificate: cert)
+            fatalError("Accepted modified manifest")
+        } catch { check(true) }
     }
     let future = Int(Date().timeIntervalSince1970) + 3600
     let sample = """
@@ -124,12 +169,53 @@ func runTests() throws {
         check(ready(), what)
     }
     waitFor("status button window") { menu.item.button?.window != nil }
+    NSApp.activate(ignoringOtherApps: true)
     for pass in 0..<10 {
         menu.toggle()
         waitFor("open popover") { menu.pop.isShown }
-        if pass == 0 { try capture("Menu") }
+        if pass == 0 {
+            menu.content.view.window?.makeKey()
+            let date = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 9, minute: 55))!
+            var sample = s
+            sample.checked = date
+            sample.five = Window(remaining: 24, reset: date.addingTimeInterval(3780))
+            sample.week = Window(remaining: 71, reset: date.addingTimeInterval(495120))
+            menu.data = sample
+            menu.paint()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+            try capture("Before")
+            for compact in [false, true] {
+                menu.options.compact = compact
+                menu.busy = true
+                menu.paint()
+                let button = menu.actions["refresh"]!
+                let icon = button.subviews.compactMap { $0 as? RefreshGlyph }.first!
+                let frame = icon.frame
+                check(icon.spinning && button.bounds.contains(frame))
+                for degree in 0..<360 {
+                    let path = icon.path(at: CGFloat(degree) * .pi / 180)
+                    check(icon.bounds.contains(path.bounds.insetBy(dx: -path.lineWidth/2, dy: -path.lineWidth/2)), "Arrow clipped")
+                }
+                RunLoop.main.run(until: Date().addingTimeInterval(0.32))
+                check(icon.angle != 0 && icon.frame == frame)
+                if !compact { try capture("Updating") }
+                menu.busy = false
+                menu.paint()
+                check(!icon.spinning && icon.angle == 0)
+            }
+            menu.options.compact = false
+            sample.five = Window(remaining: 8, reset: sample.five?.reset)
+            sample.week = Window(remaining: 68, reset: sample.week?.reset)
+            sample.checked = date.addingTimeInterval(180)
+            menu.data = sample
+            menu.paint()
+            try capture("Menu")
+        }
         click("settings"); validate()
-        if pass == 0 { try capture("Settings") }
+        if pass == 0 {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            try capture("Settings")
+        }
         click("done")
         menu.toggle()
         waitFor("dismiss popover") { !menu.pop.isShown }

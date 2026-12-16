@@ -6,8 +6,8 @@
  <key>CFBundleExecutable</key><string>CodexWeek</string>
  <key>CFBundleIdentifier</key><string>io.github.ist731.CodexWeek</string>
  <key>CFBundleIconFile</key><string>CodexWeek.icns</string>
- <key>CFBundleShortVersionString</key><string>1.5.1</string>
- <key>CFBundleVersion</key><string>151</string>
+ <key>CFBundleShortVersionString</key><string>1.6.0</string>
+ <key>CFBundleVersion</key><string>160</string>
  <key>CFBundlePackageType</key><string>APPL</string>
  <key>LSMinimumSystemVersion</key><string>13.0</string>
  <key>LSUIElement</key><true/>

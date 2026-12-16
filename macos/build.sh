@@ -6,10 +6,11 @@ binary="$app/Contents/MacOS/CodexWeek"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 plutil -lint Info.plist
 cp Info.plist "$app/Contents/"
+cp ../release/Update.cer "$app/Contents/Resources/"
 swiftc -swift-version 5 Icon.swift -o build/icon
 build/icon build/CodexWeek.iconset
 iconutil -c icns build/CodexWeek.iconset -o "$app/Contents/Resources/CodexWeek.icns"
-sources=(Limits.swift Client.swift Menu.swift main.swift)
+sources=(Limits.swift Client.swift Menu.swift Update.swift main.swift)
 swiftc -swift-version 5 -D TESTING "${sources[@]}" Tests.swift -o build/tests
 ./build/tests
 for arch in arm64 x86_64; do
@@ -22,6 +23,7 @@ codesign --force --sign - "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 ditto -c -k --keepParent "$app" build/CodexWeek-macOS-universal.zip
 unzip -t build/CodexWeek-macOS-universal.zip
+./build/tests --test-package
 if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
   # Run the packaged binary with an isolated fake Codex CLI. No account login.
   smoke=$(mktemp -d "$PWD/build/check.XXXXXXXX")

@@ -94,15 +94,16 @@ namespace CodexWeek {
             }
         }
         int? lastValue,lastFiveHour;
+        string lastBalance;
         bool lastLight,lastHover;
         float lastScale;
         // Only submit a new surface when something visible actually changes.
-        internal bool Display(Bar.Slot slot,int? value,bool light,bool hover,int? fiveHour=null){
+        internal bool Display(Bar.Slot slot,int? value,bool light,bool hover,int? fiveHour=null,string balance=null){
             var rect=Bounds;
-            if(Visible && host==slot.Hwnd && lastScale==slot.Scale && lastValue==value && lastFiveHour==fiveHour && lastLight==light &&
+            if(Visible && host==slot.Hwnd && lastScale==slot.Scale && lastValue==value && lastFiveHour==fiveHour && lastBalance==balance && lastLight==light &&
                lastHover==hover && rect.Left==Math.Max(slot.Taskbar.Left,slot.RightEdge(rect.Width)-rect.Width) &&
                rect.Top==slot.Taskbar.Top+(slot.Taskbar.Height-rect.Height)/2) return false;
-            using(var bitmap=CodexWeek.Paint.Meter(slot.Scale,value,light,hover,fiveHour)){
+            using(var bitmap=CodexWeek.Paint.Meter(slot.Scale,value,light,hover,fiveHour,balance)){
                 int left=Math.Max(slot.Taskbar.Left,slot.RightEdge(bitmap.Width)-bitmap.Width);
                 int y=slot.Taskbar.Top+(slot.Taskbar.Height-bitmap.Height)/2;
                 Point pos=new Point(left,y);
@@ -119,7 +120,7 @@ namespace CodexWeek {
                     Place(bitmap,pos);
                 }
             }
-            lastScale=slot.Scale;lastValue=value;lastFiveHour=fiveHour;lastLight=light;lastHover=hover;
+            lastScale=slot.Scale;lastValue=value;lastFiveHour=fiveHour;lastBalance=balance;lastLight=light;lastHover=hover;
             return true;
         }
         void CreateSurface(bool child,Point pos,Size size){

@@ -33,6 +33,7 @@ class Tests {
         ResetTests();
         Boundaries();
         PlusTests();
+        BalanceTests();
         Console.WriteLine("{0} tests passed",checks);
         if(Array.IndexOf(args,"--live")>=0) {
             var slot=Bar.Locate(true);
@@ -45,6 +46,23 @@ class Tests {
             var basic=Api.Read(false);
             Console.WriteLine("Background read {0}%, count {1}, dual {2}",basic.Weekly.Remaining,basic.Available,basic.Both);
         }
+    }
+    static void BalanceTests(){
+        var json=new JavaScriptSerializer();
+        Func<string,Snapshot> parse=text=>Snapshot.Parse(json.DeserializeObject(text.Replace('\'','"')),now);
+        foreach(var pair in new[]{new[]{"47.50","47,5"},new[]{"0","0"},new[]{"0.001","<0,01"},
+            new[]{"99.123","99,12"},new[]{"abc",null},new[]{"-1",null},new[]{"1e3",null},new[]{"",null}}){
+            var s=parse("{'rateLimits':{'credits':{'balance':'"+pair[0]+"'}}}");
+            Check(s.Balance==pair[1] && !s.CanReset && !s.HasLimit,"balance");
+            Check((s.Cached(now.AddMinutes(2))!=null)==(pair[1]!=null),"short cache");
+            Check(s.Cached(now.AddMinutes(15))==null,"balance expiry");
+        }
+        var unlimited=parse("{'rateLimitsByLimitId':{'codex':{'credits':{'unlimited':true}}},'rateLimitResetCredits':{'availableCount':3}}");
+        Check(unlimited.Balance=="∞" && unlimited.Available==3 && !unlimited.CanReset,"separate reset count");
+        Check(unlimited.Stale(now.AddMinutes(16)) && !unlimited.Stale(now.AddMinutes(1)),"freshness");
+        Check(unlimited.NextCheck(now.AddHours(1))==now.AddMinutes(15),"expiry timer");
+        Check(parse("{'rateLimits':{'limitId':'other','credits':{'balance':'10'}}}").Balance==null,"other balance");
+        Check(parse("{'rateLimits':{'credits':{'hasCredits':false}}}").Balance==null,"missing balance");
     }
     static void PlusTests(){
         var json=new JavaScriptSerializer();

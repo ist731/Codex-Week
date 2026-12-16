@@ -25,12 +25,16 @@ namespace CodexWeek {
             double n=Convert.ToDouble(obj,CultureInfo.InvariantCulture);
             return double.IsNaN(n)||double.IsInfinity(n) ? (double?)null:n;
         }
-        internal static Limit Parse(object result, DateTimeOffset now,int minutes=7*24*60){
+        internal static object Codex(object result){
             object many=Get(result,"rateLimitsByLimitId");
             object codex=Get(many,"codex");
             if(codex==null) codex=Get(result,"rateLimits");
             string id=Get(codex,"limitId") as string;
             if(!string.IsNullOrEmpty(id) && id!="codex") return null;
+            return codex;
+        }
+        internal static Limit Parse(object result, DateTimeOffset now,int minutes=7*24*60){
+            object codex=Codex(result);
             foreach(string window in new[]{"primary","secondary"}) {
                 object bucket=Get(codex,window);
                 if(Number(Get(bucket,"windowDurationMins"))!=minutes) continue;
@@ -50,19 +54,37 @@ namespace CodexWeek {
 
     internal sealed class Snapshot {
         internal Limit Weekly,FiveHour;
+        internal string Balance;
+        internal DateTimeOffset Checked;
+        internal bool HasData {get{return HasLimit || Balance!=null;}}
+        bool FreshBalance(DateTimeOffset now){
+            return Balance!=null && (now-Checked).TotalSeconds>=-1 && (now-Checked).TotalMinutes<15;
+        }
+        static string ReadBalance(object result){
+            var data=Limit.Get(Limit.Codex(result),"credits");
+            if(true.Equals(Limit.Get(data,"unlimited"))) return "∞";
+            string raw=Limit.Get(data,"balance") as string;
+            decimal amount;
+            if(raw==null || !System.Text.RegularExpressions.Regex.IsMatch(raw,@"\A[0-9]{1,14}(\.[0-9]{1,12})?\z") ||
+               !decimal.TryParse(raw,NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out amount))return null;
+            if(amount>0 && amount<0.01m)return "<0,01";
+            return amount.ToString("0.##",CultureInfo.GetCultureInfo("ru-RU"));
+        }
         internal bool Both {get{return FiveHour!=null && Weekly!=null;}}
         internal bool HasLimit {get{return FiveHour!=null || Weekly!=null;}}
         internal bool Stale(DateTimeOffset now){
-            return (Weekly!=null && !Weekly.Usable(now)) || (FiveHour!=null && !FiveHour.Usable(now));
+            return (Balance!=null && !FreshBalance(now)) || (Weekly!=null && !Weekly.Usable(now)) || (FiveHour!=null && !FiveHour.Usable(now));
         }
         internal Snapshot Cached(DateTimeOffset now){
             var cached=new Snapshot {
+                Checked=Checked,Balance=FreshBalance(now)?Balance:null,
                 Weekly=Weekly!=null && Weekly.Usable(now)?Weekly:null,
                 FiveHour=FiveHour!=null && FiveHour.Usable(now)?FiveHour:null
             };
-            return cached.HasLimit?cached:null;
+            return cached.HasData?cached:null;
         }
         internal DateTimeOffset NextCheck(DateTimeOffset normal){
+            if(Balance!=null && Checked.AddMinutes(15)<normal) normal=Checked.AddMinutes(15);
             foreach(var item in new[]{FiveHour,Weekly}){
                 if(item==null) continue;
                 if(item.Reset.HasValue && item.Reset.Value<normal)normal=item.Reset.Value;
@@ -81,7 +103,7 @@ namespace CodexWeek {
         } }
         internal static Snapshot Parse(object result,DateTimeOffset now) {
             if(result==null) throw new IOException();
-            var s=new Snapshot { Weekly=Limit.Parse(result,now), FiveHour=Limit.Parse(result,now,300),
+            var s=new Snapshot { Checked=now,Balance=ReadBalance(result),Weekly=Limit.Parse(result,now), FiveHour=Limit.Parse(result,now,300),
                 Account=Limit.Get(result,"accountId") as string };
             if(string.IsNullOrWhiteSpace(s.Account)) s.Account=null;
             object summary=Limit.Get(result,"rateLimitResetCredits");
@@ -195,7 +217,7 @@ namespace CodexWeek {
                 try{
                     p.BeginErrorReadLine();
                     p.StandardInput.AutoFlush=true;
-                    p.StandardInput.WriteLine(@"{""id"":1,""method"":""initialize"",""params"":{""clientInfo"":{""name"":""codex_week"",""title"":""Codex Week"",""version"":""1.4.1""}}}");
+                    p.StandardInput.WriteLine(@"{""id"":1,""method"":""initialize"",""params"":{""clientInfo"":{""name"":""codex_week"",""title"":""Codex Week"",""version"":""1.5.0""}}}");
                     Response(p,1,timer);
                     p.StandardInput.WriteLine(@"{""method"":""initialized"",""params"":{}}");
                     int id=1;

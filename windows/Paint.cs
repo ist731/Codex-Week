@@ -53,7 +53,7 @@ namespace CodexWeek {
         static Bitmap Label(string text,Color color,float scale) {
             int height=Px(12.8,scale);
             Size extent;
-            using(var mask=new Bitmap(6*height,3*height,PixelFormat.Format32bppRgb)){
+            using(var mask=new Bitmap(Math.Max(6,text.Length+2)*height,3*height,PixelFormat.Format32bppRgb)){
                 using(var g=Graphics.FromImage(mask)){
                     g.Clear(Color.Black);
                     IntPtr dc=g.GetHdc();
@@ -79,15 +79,18 @@ namespace CodexWeek {
                     if(glyph.GetPixel(x,y).A>0)return y;
             return glyph.Height-1;
         }
-        internal static Bitmap Meter(float scale,int? value,bool light,bool hover,int? fiveHour=null) {
+        internal static Bitmap Meter(float scale,int? value,bool light,bool hover,int? fiveHour=null,string balance=null) {
             Color ink=light?Color.FromArgb(25,25,26):Color.White;
             Color low=light?Color.FromArgb(198,24,32):Color.FromArgb(255,90,90);
             bool both=fiveHour.HasValue && value.HasValue;
-            int size=Px(16,scale),pad=Px(8,scale),gap=value.HasValue||fiveHour.HasValue?Px(4,scale):0,h=Px(40,scale);
+            bool withCredits=balance!=null && (value.HasValue || fiveHour.HasValue);
+            int size=Px(16,scale),pad=Px(8,scale),gap=value.HasValue||fiveHour.HasValue||balance!=null?Px(4,scale):0,h=Px(40,scale);
             using(var hours=fiveHour.HasValue?Label(fiveHour.Value+"%",fiveHour<=20?low:ink,scale):null)
-            using(var slash=both?Label("/",light?Color.FromArgb(92,92,92):Color.FromArgb(193,193,193),scale):null)
+            using(var slash=both||withCredits?Label("/",light?Color.FromArgb(92,92,92):Color.FromArgb(193,193,193),scale):null)
+            using(var amount=balance!=null?Label(balance+" кр.",ink,scale):null)
             using(var week=value.HasValue?Label(value.Value+"%",value<=20?low:ink,scale):null) {
                 int width=(hours==null?0:hours.Width)+(week==null?0:week.Width)+(both?slash.Width+2*gap:0);
+                if(amount!=null)width+=amount.Width+(withCredits?slash.Width+2*gap:0);
                 var b=Surface(2*pad+size+gap+width,h);
                 using(var g=Graphics.FromImage(b)){
                     // Alpha one gives the spaces between glyphs a mouse target.
@@ -108,12 +111,12 @@ namespace CodexWeek {
                     }
                     Mark(g,pad,(h-size)/2,size,ink);
                     int x=pad+size+gap;
-                    foreach(var part in new[]{hours,slash,week}){
+                    foreach(var part in new[]{hours,both?slash:null,week,withCredits?slash:null,amount}){
                         if(part==null)continue;
                         int top=(h-part.Height)/2-1;
                         // GDI gives the slash a descender. Align actual ink, not font metrics.
                         if(part==slash)
-                            top=(h-week.Height)/2-1+Math.Max(InkBottom(hours),InkBottom(week))-InkBottom(slash);
+                            top+=Math.Max(hours==null?0:InkBottom(hours),week==null?0:InkBottom(week))-InkBottom(slash);
                         g.DrawImageUnscaled(part,x,top);
                         x+=part.Width+gap;
                     }

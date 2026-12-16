@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Windows.Forms;
 using System.Web.Script.Serialization;
 using CodexWeek;
+using Appearance=CodexWeek.Appearance;
 class InterfaceTests {
     [STAThread] static void Main(string[] args){
         Bar.DpiAware(); Application.EnableVisualStyles();
@@ -23,6 +24,7 @@ class InterfaceTests {
                 fly.Opacity=0;
                 fly.Show();
                 TestPlus(fly,f,anchor,slot);
+                TestSettings(fly,f,anchor,slot);
                 fly.Data=data;fly.Updated=now;fly.Expanded=false;fly.LayoutAt(anchor,slot,false);
                 fly.RefreshButton.PerformClick();
                 if(hits!=1 || fly.ResetButton.Visible || fly.AcceptChoice.Visible)throw new Exception("compact actions");
@@ -146,6 +148,42 @@ class InterfaceTests {
         fly.Expanded=true;fly.Confirming=true;fly.LayoutAt(anchor,slot,false);
         if(scale==1.25f)Capture(fly,"PlusConfirm");
         fly.Confirming=false;
+    }
+    static void TestSettings(Flyout fly,float scale,Rectangle anchor,Bar.Slot slot){
+        int saves=0;
+        Action<bool> update=delegate(bool save){if(save)saves++;fly.LayoutAt(anchor,slot,false);};
+        fly.SettingsChanged+=update;
+        fly.Data.Balance="47,5";fly.LayoutAt(anchor,slot,false);
+        if(fly.Balance!=null || fly.Settings.Width!=fly.Settings.Height || !fly.Settings.Visible)
+            throw new Exception("gear/defaults");
+        int original=fly.Height;
+        fly.Settings.PerformClick();
+        if(!fly.Configuring || fly.RefreshButton.Visible || fly.ResetButton.Visible || !fly.Done.Visible)
+            throw new Exception("settings navigation");
+        if(scale==1.5f)Capture(fly,"Settings");
+        for(int i=1;i<5;i++)fly.Choices[i].PerformClick();
+        fly.Done.PerformClick();
+        if(fly.Configuring || fly.Height>=original || saves!=4 || fly.Week!=null || fly.Hours==null ||
+            fly.Balance!="47,5" || !fly.ResetButton.Enabled || fly.Options.Divider)throw new Exception("settings state");
+        if(scale==1.5f)Capture(fly,"CompactCredits");
+        for(int mask=0;mask<32;mask++){
+            fly.Options=Appearance.Decode(mask);
+            fly.LayoutAt(anchor,slot,(mask&1)==1);
+            if(fly.Options.Mask!=mask)throw new Exception("preference round trip");
+            foreach(Control b in fly.Controls)if(b.Visible){
+                if(!fly.ClientRectangle.Contains(b.Bounds))throw new Exception("clipped");
+                foreach(Control other in fly.Controls)if(other.Visible && b!=other && b.Bounds.IntersectsWith(other.Bounds))
+                    throw new Exception("overlap");
+            }
+            using(var bitmap=Paint.Meter(scale,fly.Week==null?(int?)null:68,false,false,fly.Hours==null?(int?)null:8,fly.Balance))
+            using(var icon=Paint.Meter(scale,null,false,false))
+                if((bitmap.Width==icon.Width)!=((mask&7)==0))throw new Exception("empty indicator");
+        }
+        using(var large=Paint.Meter(scale,100,false,false,100,"99999999999999,99")){}
+        fly.SettingsChanged-=update;
+        fly.Options=new Appearance();
+        if(Appearance.Decode(99).Mask!=11)throw new Exception("invalid preference");
+        Console.WriteLine("32 option combinations, credit rendering, settings and gear at {0}%",scale*100);
     }
     static void CheckBaseline(float scale){
         using(var tile=Paint.Meter(scale,68,false,false,8)){

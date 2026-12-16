@@ -9,7 +9,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Codex Week")]
 [assembly: AssemblyDescription("Индикатор лимитов Codex")]
 [assembly: AssemblyProduct("Codex Week")]
-[assembly: AssemblyVersion("1.4.1.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
 
 namespace CodexWeek {
     static class Program {
@@ -29,7 +29,7 @@ namespace CodexWeek {
 
     sealed partial class Controller:ApplicationContext {
         readonly Layer meter=new Layer();
-        readonly Flyout panel=new Flyout();
+        readonly Flyout panel;
         readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer();
         readonly EventWaitHandle open;
         readonly Func<bool,Snapshot> readSnapshot;
@@ -43,6 +43,13 @@ namespace CodexWeek {
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
         internal Controller(EventWaitHandle signal,Func<bool,Snapshot> read=null,Func<Bar.Slot> findBar=null,Func<ResetAttempt,Outcome> reset=null) {
             open=signal;
+            panel=new Flyout();
+            if(read==null) panel.Options=Appearance.Load();
+            panel.SettingsChanged+=delegate(bool save){
+                if(save && read==null && !panel.Options.Save())
+                    MessageBox.Show(panel,"Не удалось сохранить настройки.","Codex Week");
+                Render();
+            };
             readSnapshot=read??Api.Read;
             sendReset=reset??Api.Redeem;
             locate=findBar??delegate{return Bar.Locate(false);};
@@ -52,8 +59,8 @@ namespace CodexWeek {
                 else Expand();
             };
             panel.KeyDown+=delegate(object o,KeyEventArgs e){
-                if(e.KeyCode==Keys.Escape){if(panel.Confirming) Cancel();else Dismiss(); e.Handled=true;}
-                if(e.KeyCode==Keys.F5 && !panel.Confirming && !panel.Busy) Read(false);
+                if(e.KeyCode==Keys.Escape){if(panel.Configuring)panel.Configure(false);else if(panel.Confirming) Cancel();else Dismiss(); e.Handled=true;}
+                if(e.KeyCode==Keys.F5 && !panel.Configuring && !panel.Confirming && !panel.Busy) Read(false);
             };
             panel.Deactivate+=delegate{
                 if(!closed && panel.Visible && panel.Expanded && !meter.Bounds.Contains(Cursor.Position)) Dismiss();
@@ -71,7 +78,7 @@ namespace CodexWeek {
         }
         void Dismiss(){
             if(!panel.Visible)return;
-            panel.Expanded=false;panel.Confirming=false;panel.Preparing=false;panel.Hide();
+            panel.Expanded=false;panel.Configuring=false;panel.Confirming=false;panel.Preparing=false;panel.Hide();
             Render();
         }
         void Cancel(){
@@ -94,12 +101,12 @@ namespace CodexWeek {
         }
         void Render(){
             if(closed || slot==null || slot.Covered)return;
-            var week=panel.Data==null?null:panel.Data.Weekly;
-            var five=panel.Data==null?null:panel.Data.FiveHour;
+            var week=panel.Week;
+            var five=panel.Hours;
             var now=Now;
             int? value=week==null || !week.Usable(now)?(int?)null:week.Remaining;
             int? hours=five==null || !five.Usable(now)?(int?)null:five.Remaining;
-            meter.Display(slot,value,light,hovering||panel.Expanded,hours);
+            meter.Display(slot,value,light,hovering||panel.Expanded,hours,panel.Balance);
             if(panel.Visible) panel.LayoutAt(meter.Bounds,slot,light);
         }
         bool inTick;
@@ -180,7 +187,7 @@ namespace CodexWeek {
             string error="";
             try{
                 fresh=await Task.Run(delegate{return readSnapshot(detail);});
-                if(!fresh.HasLimit) error="Нет данных о лимитах";
+                if(!fresh.HasData) error="Нет данных о лимитах";
             } catch(InvalidOperationException){error="Проверьте установку Codex";}
               catch(Exception){error="Нет связи с Codex";}
             if(closed)return;

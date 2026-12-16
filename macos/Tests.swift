@@ -114,12 +114,33 @@ func runTests() throws {
     check(menu.item.button?.title == "" && menu.actions["reset"]?.isEnabled == false)
     menu.data = s
     menu.paint()
-    for _ in 0..<10 {
+    // macOS 26 attaches menu bar items and presents popovers asynchronously.
+    func waitFor(_ what: String, _ ready: () -> Bool) {
+        let deadline = Date().addingTimeInterval(4)
+        repeat {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.04))
+            if ready() { break }
+        } while Date() < deadline
+        check(ready(), what)
+    }
+    waitFor("status button window") { menu.item.button?.window != nil }
+    for pass in 0..<10 {
         menu.toggle()
-        check(menu.pop.isShown)
-        click("settings"); validate(); click("done")
+        waitFor("open popover") { menu.pop.isShown }
+        if pass == 0 { try capture("Menu") }
+        click("settings"); validate()
+        if pass == 0 { try capture("Settings") }
+        click("done")
         menu.toggle()
-        check(!menu.pop.isShown)
+        waitFor("dismiss popover") { !menu.pop.isShown }
+    }
+    func capture(_ name: String) throws {
+        let view = menu.content.view
+        view.layoutSubtreeIfNeeded()
+        guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { fatalError("Missing surface") }
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let png = bitmap.representation(using: .png, properties: [:])!
+        try png.write(to: URL(fileURLWithPath: "build/" + name + ".png"))
     }
     let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("codex-week-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: tmp) }

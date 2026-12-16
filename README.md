@@ -12,6 +12,14 @@
   <img src="docs/settings.png" width="255" alt="Настройки видимых показателей, разделителя и кнопок">
 </p>
 
+<details>
+<summary>Строка меню macOS · меню и настройки</summary>
+<p>
+  <img src="docs/macos.png" width="302" alt="Меню Codex Week на Mac">
+  <img src="docs/macos-settings.png" width="302" alt="Настройки Codex Week на Mac">
+</p>
+</details>
+
 На иллюстрациях используются демонстрационные данные.
 
 ## Как читать индикатор

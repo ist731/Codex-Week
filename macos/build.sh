@@ -21,22 +21,27 @@ ditto -c -k --keepParent "$app" build/CodexWeek-macOS-universal.zip
 unzip -t build/CodexWeek-macOS-universal.zip
 if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
   # Run the packaged binary with an isolated fake Codex CLI. No account login.
-  smoke=$(mktemp -d)
+  smoke=$(mktemp -d "$PWD/build/check.XXXXXXXX")
+  if command -v codex >/dev/null; then echo "Another Codex CLI is installed on this runner"; fi
   ditto -x -k build/CodexWeek-macOS-universal.zip "$smoke"
   codesign --verify --deep --strict "$smoke/Codex Week.app"
   cat > "$smoke/codex" <<'STUB'
 #!/bin/bash
 set -eu
+echo "Started isolated test client" > "$WEEK_SMOKE/progress"
 [[ "$*" == "app-server --stdio" ]]
 read -r request
 [[ "$request" == *initialize* ]]
+echo "Received initialize" >> "$WEEK_SMOKE/progress"
 echo '{"id":1,"result":{}}'
 read -r ready
 [[ "$ready" == *initialized* ]]
+echo "Client ready" >> "$WEEK_SMOKE/progress"
 read -r request
 [[ "$request" == *excludeResetCreditDetails* ]]
-echo '{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":70,"windowDurationMins":300},"credits":{"balance":"17.8"}}}}'
+echo "Received limits request" >> "$WEEK_SMOKE/progress"
 touch "$WEEK_SMOKE/ack"
+echo '{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":70,"windowDurationMins":300},"credits":{"balance":"17.8"}}}}'
 STUB
   chmod 700 "$smoke/codex"
   WEEK_SMOKE="$smoke" PATH="$smoke:$PATH" "$smoke/Codex Week.app/Contents/MacOS/CodexWeek" &
@@ -46,6 +51,7 @@ STUB
     sleep 1
   done
   sleep 2
+  if [[ -f "$smoke/progress" ]]; then cat "$smoke/progress"; fi
   kill -0 "$pid"
   kill "$pid"
   wait "$pid" || test "$?" -eq 143

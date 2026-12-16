@@ -18,7 +18,9 @@ final class Client {
         let system = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
         let nvm = home.appendingPathComponent(".nvm/versions/node")
         let versions = (try? FileManager.default.contentsOfDirectory(atPath: nvm.path)) ?? []
-        for dir in paths + system + versions.sorted(by: { $0.localizedStandardCompare($1) == .orderedDescending })
+        // Respect the same absolute PATH entries as the shell, then look in
+        // typical install locations when launched from Finder or at login.
+        for dir in system + paths + versions.sorted(by: { $0.localizedStandardCompare($1) == .orderedDescending })
             .map({ nvm.appendingPathComponent($0 + "/bin").path }) where dir.hasPrefix("/") {
             let url = URL(fileURLWithPath: dir).appendingPathComponent("codex")
             if FileManager.default.isExecutableFile(atPath: url.path) { return url }

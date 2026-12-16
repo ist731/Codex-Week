@@ -9,7 +9,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Codex Week")]
 [assembly: AssemblyDescription("Индикатор лимитов Codex")]
 [assembly: AssemblyProduct("Codex Week")]
-[assembly: AssemblyVersion("1.6.0.0")]
+[assembly: AssemblyVersion("1.6.1.0")]
 
 namespace CodexWeek {
     static class Program {
@@ -26,15 +26,14 @@ namespace CodexWeek {
                     if(!updated){signal.Set();return;}
                     try {if(!gate.WaitOne(10000))return;} catch(AbandonedMutexException){}
                 }
-                if(updated){
-                    string old=PendingUpdate.Backup(Application.ExecutablePath,updateId);
-                    try {
-                        if(AssemblyName.GetAssemblyName(old).Name=="CodexWeek")System.IO.File.Delete(old);
-                    } catch(Exception) { /* Another process may still hold the previous binary. */ }
-                }
+                if(updated) CleanupAfterRestart(updateId);
                 try { using(var app=new Controller(signal)) Application.Run(app); }
                 finally{gate.ReleaseMutex();}
             }
+        }
+        static async void CleanupAfterRestart(Guid updateId){
+            try { await PendingUpdate.RemoveBackupAsync(Application.ExecutablePath,updateId); }
+            catch(Exception) { /* Cleanup must never prevent startup. */ }
         }
     }
 

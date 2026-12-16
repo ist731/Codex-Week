@@ -87,6 +87,18 @@ class Tests {
             }
             Check(AssemblyName.GetAssemblyName(target).Name=="CodexWeek","updated file installed");
             Check(Directory.GetFiles(folder,"*.previous").Length==1,"one backup");
+            Guid id=Guid.NewGuid();
+            var backup=PendingUpdate.Backup(target,id);
+            File.Copy(target,backup);
+            System.Threading.Tasks.Task cleanup;
+            using(var locked=new FileStream(backup,FileMode.Open,FileAccess.Read,FileShare.Read)){
+                cleanup=PendingUpdate.RemoveBackupAsync(target,id);
+                Check(!cleanup.Wait(420) && File.Exists(backup),"locked backup retained for retry");
+            }
+            Check(cleanup.Wait(5000) && !File.Exists(backup),"cleanup after releasing the old EXE");
+            Check(Directory.GetFiles(folder,"*.previous").Length==1,"unrelated backup untouched");
+            File.Copy(Assembly.GetExecutingAssembly().Location,backup);
+            Check(PendingUpdate.RemoveBackupAsync(target,id).Wait(2000) && File.Exists(backup),"foreign exe untouched");
         } finally {
             foreach(var file in Directory.GetFiles(folder))File.Delete(file);
             Directory.Delete(folder);

@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 
 namespace CodexWeek {
     internal sealed class Release {
@@ -87,6 +88,21 @@ namespace CodexWeek {
         readonly byte[] content;
         internal PendingUpdate(Release release,byte[] content){this.release=release;this.content=content;}
         internal static string Backup(string target,Guid id){return target+"."+id.ToString("N")+".previous";}
+        internal static async Task RemoveBackupAsync(string target,Guid id){
+            // The old instance releases the mutex before the CLR unmaps its EXE.
+            // Only retry this update's backup, without blocking the new indicator.
+            string old=Backup(target,id);
+            for(int attempt=0;attempt<12;attempt++){
+                await Task.Delay(Math.Min(1000,100 << Math.Min(attempt,4))).ConfigureAwait(false);
+                try {
+                    if(!File.Exists(old) || AssemblyName.GetAssemblyName(old).Name!="CodexWeek")return;
+                    File.Delete(old);
+                    return;
+                } catch(IOException) {
+                } catch(UnauthorizedAccessException) {
+                } catch(BadImageFormatException) { return; }
+            }
+        }
         internal void Install(string target,Action<string,Guid> start){
             var id=Guid.NewGuid();
             var backup=Backup(target,id);

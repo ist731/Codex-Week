@@ -1,0 +1,39 @@
+name: Build and test
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    name: macOS (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: bash macos/build.sh
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'macos-15'
+        with:
+          name: macOS
+          path: macos/build/CodexWeek-macOS-universal.zip
+          if-no-files-found: error
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: ./windows/build.ps1 -Test
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Windows
+          path: windows/CodexWeek.exe
+          if-no-files-found: error

@@ -168,11 +168,22 @@ func runTests() throws {
         } while Date() < deadline
         check(ready(), what)
     }
-    waitFor("status button window") { menu.item.button?.window != nil }
+    waitFor("status button window") {
+        guard let button = menu.item.button, let window = button.window else { return false }
+        return button.bounds.width > 0 && window.frame.width > 0
+    }
     NSApp.activate(ignoringOtherApps: true)
+    // Let the menu bar host finish placing the item before opening a transient popover.
+    // Dispatch application activation events even in this command-line test process.
+    let deadline = Date().addingTimeInterval(0.75)
+    while Date() < deadline {
+        if let event = NSApp.nextEvent(matching: .any, until: deadline, inMode: .default, dequeue: true) {
+            NSApp.sendEvent(event)
+        }
+    }
     for pass in 0..<10 {
         menu.toggle()
-        waitFor("open popover") { menu.pop.isShown }
+        waitFor("open popover \(pass + 1)") { menu.pop.isShown }
         if pass == 0 {
             menu.content.view.window?.makeKey()
             let date = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 9, minute: 55))!

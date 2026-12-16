@@ -11,12 +11,8 @@ if CommandLine.arguments.dropFirst().first == "--after-update" {
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 #if TESTING
-_ = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { _ in
-    do { try runTests() }
-    catch { fatalError("Test failure: \(error)") }
-    NSApp.terminate(nil)
-}
-app.run()
+app.finishLaunching()
+try runTests()
 #else
 let menu = Menu()
 app.run()

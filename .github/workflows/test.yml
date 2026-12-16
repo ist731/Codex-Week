@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel]
+        os: [macos-26, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -18,9 +18,8 @@ jobs:
           persist-credentials: false
       - run: bash macos/build.sh
       - uses: actions/upload-artifact@v4
-        if: matrix.os == 'macos-15'
         with:
-          name: macOS
+          name: universal-${{ matrix.os }}
           path: macos/build/CodexWeek-macOS-universal.zip
           if-no-files-found: error
   windows:

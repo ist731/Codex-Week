@@ -1,0 +1,95 @@
+name: Check public auto-update
+on:
+  workflow_dispatch:
+  release:
+    types: [released]
+
+permissions:
+  contents: read
+
+# Exercise the real 30-second timer, public download, signature check,
+# replacement and restart in a temporary directory on a hosted runner.
+jobs:
+  upgrade:
+    if: github.repository == 'ist731/Codex-Week'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15-intel, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Launch an older test build and verify automatic restart on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $test = Join-Path $env:RUNNER_TEMP 'Week Upgrade'
+          New-Item -ItemType Directory -Path $test | Out-Null
+          Copy-Item windows,release -Recurse -Destination $test
+          Set-Location "$test/windows"
+          $source = Get-Content Program.cs -Raw
+          $version = [regex]::Match($source, 'AssemblyVersion\("([0-9.]+)"\)').Groups[1].Value
+          if (!$version) { throw 'Missing version' }
+          $source.Replace($version,'0.0.0.0') | Set-Content Program.cs -Encoding utf8
+          ./build.ps1
+          $exe = (Resolve-Path ./CodexWeek.exe).Path
+          if ((Get-Item $exe).VersionInfo.FileVersion -ne '0.0.0.0') { throw 'Missing old build' }
+          $old = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
+          try {
+            if (!$old.WaitForExit(150000)) { throw 'Timed out waiting for replacement' }
+            Start-Sleep -Seconds 5
+            $new = @(Get-Process -Name CodexWeek | Where-Object Path -EQ $exe)
+            if ($new.Count -ne 1 -or $new[0].Id -eq $old.Id -or $new[0].MainModule.FileVersionInfo.FileVersion -ne $version) {
+              throw 'Wrong running version after restart'
+            }
+            if (Get-ChildItem -Filter 'CodexWeek.exe.*.previous') { throw 'Old file still present' }
+            Write-Output "Windows automatic restart into $version passed"
+          } finally {
+            Get-Process -Name CodexWeek -ErrorAction SilentlyContinue | Where-Object Path -EQ $exe | Stop-Process
+          }
+      - name: Launch an older test bundle and verify automatic restart on macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd macos
+          d="$(mktemp -d "$RUNNER_TEMP/WeekUpgrade.XXXXXXXX")"
+          app="$d/Codex Week.app"
+          bin="$app/Contents/MacOS/CodexWeek"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp Info.plist "$app/Contents/"
+          cp ../release/Update.cer "$app/Contents/Resources/"
+          expected="$(plutil -extract CFBundleShortVersionString raw Info.plist)"
+          plutil -replace CFBundleShortVersionString -string 0.0.0 "$app/Contents/Info.plist"
+          swiftc -swift-version 5 Limits.swift Client.swift Menu.swift Update.swift main.swift -o "$bin"
+          codesign --force --sign - "$app"
+          # The isolated client records only the version supplied by the app and its PID.
+          cat > "$d/codex" <<'STUB'
+          #!/bin/bash
+          set -eu
+          read -r message
+          version="$(printf '%s' "$message" | plutil -extract params.clientInfo.version raw -)"
+          printf '%s %s\n' "$version" "$PPID" >> "$WEEK_LOG"
+          STUB
+          chmod 700 "$d/codex"
+          export WEEK_LOG="$d/versions" PATH="$d:$PATH"
+          "$bin" &
+          old=$!
+          for i in {1..150}; do
+            if [[ -s "$WEEK_LOG" ]] && grep -Fq "$expected " "$WEEK_LOG"; then break; fi
+            sleep 1
+          done
+          cat "$WEEK_LOG"
+          grep -Fxq "0.0.0 $old" "$WEEK_LOG"
+          read -r actual new < <(tail -1 "$WEEK_LOG")
+          [[ "$actual" == "$expected" && "$new" != "$old" ]]
+          sleep 3
+          if kill -0 "$old" 2>/dev/null; then exit 1; fi
+          [[ "$(ps -p "$new" -o command=)" == *"/$(basename "$d")/Codex Week.app/Contents/MacOS/CodexWeek --after-update" ]]
+          codesign --verify --deep --strict "$app"
+          kill "$new"
+          echo "macOS automatic restart into $actual passed on $(uname -m)"

@@ -9,18 +9,29 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Codex Week")]
 [assembly: AssemblyDescription("Индикатор лимитов Codex")]
 [assembly: AssemblyProduct("Codex Week")]
-[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
 
 namespace CodexWeek {
     static class Program {
-        [STAThread] static void Main(){
+        [STAThread] static void Main(string[] args){
             Bar.DpiAware();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             bool first;
             using(var gate=new Mutex(true,@"Local\CodexWeek.Running",out first))
             using(var signal=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\CodexWeek.Open")){
-                if(!first){signal.Set();return;}
+                Guid updateId=Guid.Empty;
+                bool updated=args.Length==2 && args[0]=="--after-update" && Guid.TryParseExact(args[1],"N",out updateId);
+                if(!first){
+                    if(!updated){signal.Set();return;}
+                    try {if(!gate.WaitOne(10000))return;} catch(AbandonedMutexException){}
+                }
+                if(updated){
+                    string old=PendingUpdate.Backup(Application.ExecutablePath,updateId);
+                    try {
+                        if(AssemblyName.GetAssemblyName(old).Name=="CodexWeek")System.IO.File.Delete(old);
+                    } catch(Exception) { /* Another process may still hold the previous binary. */ }
+                }
                 try { using(var app=new Controller(signal)) Application.Run(app); }
                 finally{gate.ReleaseMutex();}
             }
@@ -35,6 +46,10 @@ namespace CodexWeek {
         readonly Func<bool,Snapshot> readSnapshot;
         readonly Func<ResetAttempt,Outcome> sendReset;
         readonly Func<Bar.Slot> locate;
+        readonly bool updatesEnabled;
+        bool checkingUpdate;
+        PendingUpdate pendingUpdate;
+        DateTimeOffset nextUpdate=DateTimeOffset.UtcNow.AddSeconds(30);
         Bar.Slot slot;
         bool light,hovering,closed,shown;
         DateTimeOffset checkBar,checkLight,due,entered,lastOver,keep,noticeUntil,hideAt;
@@ -43,6 +58,7 @@ namespace CodexWeek {
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
         internal Controller(EventWaitHandle signal,Func<bool,Snapshot> read=null,Func<Bar.Slot> findBar=null,Func<ResetAttempt,Outcome> reset=null) {
             open=signal;
+            updatesEnabled=read==null;
             panel=new Flyout();
             if(read==null) panel.Options=Appearance.Load();
             panel.SettingsChanged+=delegate(bool save){
@@ -109,6 +125,31 @@ namespace CodexWeek {
             meter.Display(slot,value,light,hovering||panel.Expanded,hours,panel.Balance);
             if(panel.Visible) panel.LayoutAt(meter.Bounds,slot,light);
         }
+        async void CheckUpdate(){
+            checkingUpdate=true;
+            try{
+                pendingUpdate=await Task.Run(delegate{return Release.Check();});
+                nextUpdate=Now.AddHours(6);
+            } catch(Exception) { nextUpdate=Now.AddHours(1); }
+            finally { checkingUpdate=false; }
+        }
+        bool ApplyUpdate(){
+            var update=pendingUpdate;pendingUpdate=null;
+            try {
+                update.Install(Application.ExecutablePath,delegate(string path,Guid id){
+                    var info=new System.Diagnostics.ProcessStartInfo(path,"--after-update "+id.ToString("N")){
+                        UseShellExecute=false,WorkingDirectory=System.IO.Path.GetDirectoryName(path)
+                    };
+                    using(var child=System.Diagnostics.Process.Start(info)){
+                        if(child==null)throw new InvalidOperationException();
+                    }
+                });
+                return true;
+            } catch(Exception) {
+                Report("Не удалось обновить приложение. Проверьте права на папку.");
+                nextUpdate=Now.AddHours(6);return false;
+            }
+        }
         bool inTick;
         DateTimeOffset? absentSince;
         DateTimeOffset lastTick;
@@ -150,6 +191,12 @@ namespace CodexWeek {
                     }
                 }
                 if(open.WaitOne(0)) Expand();
+                if(updatesEnabled && !checkingUpdate && !panel.Visible && !panel.Busy && !panel.Writing &&
+                   !panel.Confirming && !panel.Preparing && !hovering){
+                    if(pendingUpdate!=null){
+                        if(ApplyUpdate()){ExitThread();return;}
+                    }else if(now>=nextUpdate || nextUpdate>now.AddHours(6).AddSeconds(1)) CheckUpdate();
+                }
                 if(!panel.Busy && panel.Data!=null &&
                    (panel.Data.Stale(now) || (panel.Confirming && panel.Data.Expires<=now))){
                     panel.Confirming=false;

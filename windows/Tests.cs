@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Security.Cryptography;
 using System.Web.Script.Serialization;
 using CodexWeek;
 class Tests {
@@ -13,6 +17,17 @@ class Tests {
     static string Week(string used) {return "{'windowDurationMins':10080,'usedPercent':"+used+",'resetsAt':1760500000}";}
     static string Single(string used) {return "{'rateLimits':{'primary':"+Week(used)+"}}";}
     [STAThread] static void Main(string[] args){
+        if(args.Length==1 && args[0]=="--replace-test-copy"){ ReplaceTestCopy(); return; }
+        if(args.Length==1 && args[0]=="--check-transport"){
+            Console.WriteLine("Downloaded manifest bytes: "+Release.Download(Release.Manifest,4096).Length);
+            return;
+        }
+        if(args.Length==1 && args[0]=="--check-release"){
+            var manifest=Release.Download(Release.Manifest,4096);
+            var release=Release.Parse(manifest,new Version(0,0,0,0));
+            release.Verify(Release.Download("download/v"+release.VersionText+"/CodexWeek.exe",16*1024*1024));
+            Console.WriteLine("Verified public release "+release.VersionText);return;
+        }
         Bar.DpiAware();
         Limit first=Parse(Single("89"));
         Check(first.Remaining==11,"primary");
@@ -34,6 +49,7 @@ class Tests {
         Boundaries();
         PlusTests();
         BalanceTests();
+        UpdateTests();
         Console.WriteLine("{0} tests passed",checks);
         if(Array.IndexOf(args,"--live")>=0) {
             var slot=Bar.Locate(true);
@@ -46,6 +62,52 @@ class Tests {
             var basic=Api.Read(false);
             Console.WriteLine("Background read {0}%, count {1}, dual {2}",basic.Weekly.Remaining,basic.Available,basic.Both);
         }
+    }
+    static void UpdateTests(){
+        var fixture=File.ReadAllBytes(@"..\release\test-manifest.txt");
+        var current=new Version(0,0,0,0);
+        var release=Release.Parse(fixture,current);
+        Check(release.VersionText=="0.0.1","release version");
+        release.Verify(new byte[]{97});
+        Check(Release.Parse(fixture,new Version(0,0,1,0))==null,"same release");
+        Check(Release.Parse(fixture,new Version(1,6,0,0))==null,"no downgrade");
+        try{release.Verify(new byte[]{98});Check(false,"rejected hash");}catch(InvalidDataException){Check(true,"hash mismatch");}
+        foreach(int i in new[]{0,14,33,144,233,568,fixture.Length-2}){
+            var changed=(byte[])fixture.Clone();changed[i]^=1;
+            try{Release.Parse(changed,current);Check(false,"tampered manifest");}
+            catch(InvalidDataException){Check(true,"manifest refused");}
+        }
+        string folder=Path.Combine(Path.GetTempPath(),"WeekTest-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        string target=Path.Combine(folder,"CodexWeek.exe");
+        try{
+            File.Copy(Assembly.GetExecutingAssembly().Location,target);
+            using(var child=Process.Start(new ProcessStartInfo(target,"--replace-test-copy"){UseShellExecute=false,CreateNoWindow=true})){
+                Check(child.WaitForExit(20000) && child.ExitCode==0,"running executable swap");
+            }
+            Check(AssemblyName.GetAssemblyName(target).Name=="CodexWeek","updated file installed");
+            Check(Directory.GetFiles(folder,"*.previous").Length==1,"one backup");
+        } finally {
+            foreach(var file in Directory.GetFiles(folder))File.Delete(file);
+            Directory.Delete(folder);
+        }
+        Console.WriteLine("Verified signed releases, downgrade prevention, rollback and running executable replacement.");
+    }
+    static void ReplaceTestCopy(){
+        string target=Assembly.GetExecutingAssembly().Location;
+        if(!Path.GetFileName(Path.GetDirectoryName(target)).StartsWith("WeekTest-") ||
+           Path.GetFileName(target)!="CodexWeek.exe" || AssemblyName.GetAssemblyName(target).Name!="Tests")
+            throw new Exception("Test requires a disposable copy");
+        var file=File.ReadAllBytes("CodexWeek.exe");
+        string digest;
+        using(var sha=SHA256.Create())digest=BitConverter.ToString(sha.ComputeHash(file)).Replace("-","").ToLowerInvariant();
+        string version=AssemblyName.GetAssemblyName("CodexWeek.exe").Version.ToString(3);
+        var update=new PendingUpdate(new Release(version,digest),file);
+        try { update.Install(target,delegate{throw new ApplicationException("simulate failure");});Check(false,"launch rollback"); }
+        catch(ApplicationException){Check(AssemblyName.GetAssemblyName(target).Name=="Tests","old copy restored");}
+        update.Install(target,delegate(string path,Guid id){
+            Check(File.Exists(PendingUpdate.Backup(target,id)) && path==target,"backup before restart");
+        });
     }
     static void BalanceTests(){
         var json=new JavaScriptSerializer();

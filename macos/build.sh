@@ -12,7 +12,7 @@ build/icon build/CodexWeek.iconset
 iconutil -c icns build/CodexWeek.iconset -o "$app/Contents/Resources/CodexWeek.icns"
 sources=(Limits.swift Client.swift Menu.swift Update.swift main.swift)
 swiftc -swift-version 5 -D TESTING "${sources[@]}" Tests.swift -o build/tests
-./build/tests
+./build/tests -AppleAccentColor 4 -AppleAquaColorVariant 1
 for arch in arm64 x86_64; do
   swiftc -swift-version 5 -O -target "$arch-apple-macos13.0" "${sources[@]}" -o "build/$arch"
 done

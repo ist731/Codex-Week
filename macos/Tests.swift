@@ -195,6 +195,7 @@ func runTests() throws {
                 for degree in 0..<360 {
                     let path = icon.path(at: CGFloat(degree) * .pi / 180)
                     check(icon.bounds.contains(path.bounds.insetBy(dx: -path.lineWidth/2, dy: -path.lineWidth/2)), "Arrow clipped")
+                    check(path.bounds.width > 9.5 && path.bounds.height > 9.5, "Incomplete refresh circle")
                 }
                 RunLoop.main.run(until: Date().addingTimeInterval(0.32))
                 check(icon.angle != 0 && icon.frame == frame)
@@ -222,6 +223,9 @@ func runTests() throws {
     }
     func capture(_ name: String) throws {
         let view = menu.content.view
+        if name == "Settings" {
+            print("Capture: active app \(NSApp.isActive), key window \(view.window?.isKeyWindow == true), accent \(NSColor.controlAccentColor)")
+        }
         view.wantsLayer = true
         view.effectiveAppearance.performAsCurrentDrawingAppearance {
             view.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor

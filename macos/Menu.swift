@@ -29,7 +29,7 @@ final class RefreshGlyph: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     func path(at radians: CGFloat) -> NSBezierPath {
         let arrow = NSBezierPath()
-        arrow.appendArc(withCenter: .zero, radius: 5.2, startAngle: 146, endAngle: 90, clockwise: true)
+        arrow.appendArc(withCenter: .zero, radius: 5.2, startAngle: 34, endAngle: 90, clockwise: true)
         arrow.move(to: NSPoint(x: -2.2, y: 7.0))
         arrow.line(to: NSPoint(x: 0.2, y: 5.2))
         arrow.line(to: NSPoint(x: -2.2, y: 3.1))

@@ -3,9 +3,12 @@ set -euo pipefail
 cd "$(dirname "$0")"
 app="build/Codex Week.app"
 binary="$app/Contents/MacOS/CodexWeek"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 plutil -lint Info.plist
 cp Info.plist "$app/Contents/"
+swiftc -swift-version 5 Icon.swift -o build/icon
+build/icon build/CodexWeek.iconset
+iconutil -c icns build/CodexWeek.iconset -o "$app/Contents/Resources/CodexWeek.icns"
 sources=(Limits.swift Client.swift Menu.swift main.swift)
 swiftc -swift-version 5 -D TESTING "${sources[@]}" Tests.swift -o build/tests
 ./build/tests
@@ -25,6 +28,11 @@ if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
   if command -v codex >/dev/null; then echo "Another Codex CLI is installed on this runner"; fi
   ditto -x -k build/CodexWeek-macOS-universal.zip "$smoke"
   codesign --verify --deep --strict "$smoke/Codex Week.app"
+  build/icon "$smoke/Codex Week.app"
+  iconutil -c iconset "$smoke/Codex Week.app/Contents/Resources/CodexWeek.icns" -o "$smoke/check.iconset"
+  for png in build/CodexWeek.iconset/*.png; do
+    test -s "$smoke/check.iconset/$(basename "$png")"
+  done
   cat > "$smoke/codex" <<'STUB'
 #!/bin/bash
 set -eu

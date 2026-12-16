@@ -1,0 +1,172 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+using System.Web.Script.Serialization;
+using CodexWeek;
+class InterfaceTests {
+    [STAThread] static void Main(string[] args){
+        Bar.DpiAware(); Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        foreach(float f in new[]{1f,1.25f,1.5f,2f}) {
+            using(var fly=new Flyout(true)){
+                var now=DateTimeOffset.Now;
+                var slot=new Bar.Slot{Taskbar=new Rectangle(0,1380,2560,60),Scale=f};
+                var data=new Snapshot {Weekly=new Limit(10,now.AddDays(6),now),Available=1,Account="TEST",CreditId="TEST",Expires=now.AddDays(10)};
+                fly.Data=data;fly.Updated=now;
+                var anchor=new Rectangle(500,1380,61,40);
+                int hits=0,accepted=0;
+                fly.Reload+=delegate{hits++;};
+                fly.Commit+=delegate{accepted++;};
+                fly.RequestReset+=delegate{fly.Confirming=true;};
+                fly.CancelReset+=delegate{fly.Confirming=false;};
+                fly.LayoutAt(anchor,slot,false);
+                fly.Opacity=0;
+                fly.Show();
+                TestPlus(fly,f,anchor,slot);
+                fly.Data=data;fly.Updated=now;fly.Expanded=false;fly.LayoutAt(anchor,slot,false);
+                fly.RefreshButton.PerformClick();
+                if(hits!=1 || fly.ResetButton.Visible || fly.AcceptChoice.Visible)throw new Exception("compact actions");
+                if(f==1.25f) Capture(fly,"Compact");
+                fly.Expanded=true;
+                fly.LayoutAt(anchor,slot,false);
+                if(f==1.25f)Capture(fly,"Main");
+                if(fly.ResetButton.Text.IndexOf("Доступно 1",StringComparison.Ordinal)<0)throw new Exception("missing count");
+                fly.ResetButton.PerformClick();
+                if(!fly.Confirming || accepted!=0) throw new Exception("premature commit");
+                fly.LayoutAt(anchor,slot,false);
+                if(f==1.25f || f==1)Capture(fly,"Confirm"+(int)(100*f));
+                fly.BackButton.PerformClick();
+                if(fly.Confirming || accepted!=0)throw new Exception("cancel");
+                fly.LayoutAt(anchor,slot,false);
+                fly.ResetButton.PerformClick();
+                fly.LayoutAt(anchor,slot,false);
+                fly.AcceptChoice.PerformClick();
+                if(accepted!=1)throw new Exception("confirmation missing");
+                fly.Confirming=false;
+                fly.Notice="Нет подтверждения от Codex. Проверьте остаток перед повтором.";
+                fly.Data=new Snapshot{Weekly=new Limit(100,now.AddDays(1),now),Available=0};
+                fly.LayoutAt(anchor,slot,true);
+                if(fly.ResetButton.Enabled)throw new Exception("empty inventory");
+                if(f==1.25f)Capture(fly,"Status");
+                fly.Notice="";
+                fly.Data=null;
+                fly.Error="Нет связи с Codex";
+                fly.LayoutAt(anchor,slot,false);
+                if(f==1.25f)Capture(fly,"Offline");
+                fly.Busy=true;
+                fly.LayoutAt(anchor,slot,false);
+                fly.RefreshButton.PerformClick();
+                if(hits!=1 || fly.ResetButton.Enabled)throw new Exception("busy lock");
+                if(!fly.RefreshButton.Spinning)throw new Exception("no animation during refresh");
+                float phase=fly.RefreshButton.Angle;
+                System.Threading.Thread.Sleep(125);
+                Application.DoEvents();
+                if(Math.Abs(fly.RefreshButton.Angle-phase)<20)throw new Exception("arrow did not rotate");
+                if(f==1.25f)Capture(fly,"Loading");
+                fly.Hide();
+                if(fly.RefreshButton.Spinning)throw new Exception("background animation");
+                fly.Show();
+                if(!fly.RefreshButton.Spinning)throw new Exception("missing animation on reopen");
+                fly.Busy=false;fly.LayoutAt(anchor,slot,false);
+                if(fly.RefreshButton.Spinning || fly.RefreshButton.Angle!=0)throw new Exception("animation did not stop");
+                using(var blank=Paint.Meter(f,null,false,false))
+                using(var zero=Paint.Meter(f,0,false,false)){
+                    if(blank.Width!=Paint.Px(16,f)+2*Paint.Px(8,f) || zero.Width<=blank.Width)throw new Exception("No data should be icon only");
+                }
+                using(var meter=Paint.Meter(f,14,false,true)){
+                    if(meter.Height!=Paint.Px(40,f))throw new Exception("hover height");
+                    if(f==1.25f) {
+                        meter.Save("Hover.png");
+                        using(var strip=new Bitmap(384,60))
+                        using(var g=Graphics.FromImage(strip)){
+                            g.Clear(Color.FromArgb(34,31,56));
+                            int x=5;
+                            foreach(int? val in new int?[]{8,14,30,100,null}){
+                                using(var tile=Paint.Meter(f,val,false,val==14)){
+                                    g.DrawImageUnscaled(tile,x,5);x+=tile.Width+3;
+                                }
+                            }
+                            strip.Save("Strip.png");
+                        }
+                    }
+                }
+            }
+        }
+        Console.WriteLine("Flyout, spinner start/rotation/hide/resume/stop at 100%, 125%, 150%, 200%.");
+        Exception failure=null;
+        using(var host=new Control()){
+            host.CreateControl();
+            host.BeginInvoke(new Action(delegate{
+                try { Controller.TestRefresh(Array.IndexOf(args,"--live")>=0);Controller.TestSwitch();Controller.TestStress(); }
+                catch(Exception ex){ failure=ex; }
+                finally { Application.ExitThread(); }
+            }));
+            Application.Run();
+        }
+        if(failure!=null)throw new InvalidOperationException(failure.ToString());
+    }
+    static void TestPlus(Flyout fly,float scale,Rectangle anchor,Bar.Slot slot){
+        var date=new DateTimeOffset(2026,12,16,11,6,0,TimeSpan.FromHours(3));
+        var input=new {rateLimits=new {limitId="codex",planType="plus",
+            primary=new {windowDurationMins=300,usedPercent=92,resetsAt=date.AddHours(3).AddMinutes(14).ToUnixTimeSeconds()},
+            secondary=new {windowDurationMins=10080,usedPercent=32,resetsAt=date.AddDays(6).AddHours(-8).AddMinutes(21).ToUnixTimeSeconds()}},
+            accountId="test-only",rateLimitResetCredits=new {availableCount=1,credits=(object)null}};
+        var json=new JavaScriptSerializer();
+        var s=Snapshot.Parse(json.DeserializeObject(json.Serialize(input)),date);
+        if(!s.Both || s.FiveHour.Remaining!=8 || s.Weekly.Remaining!=68)throw new Exception("Plus fields");
+        fly.Data=s;fly.Expanded=true;fly.Updated=date;fly.LayoutAt(anchor,slot,false);
+        if(!fly.ResetButton.Enabled || fly.RefreshButton.Bottom>=fly.ResetButton.Top ||
+           fly.RefreshButton.Width!=fly.ResetButton.Width || fly.RefreshButton.Left!=fly.ResetButton.Left)throw new Exception("Plus layout");
+        using(var tile=Paint.Meter(scale,s.Weekly.Remaining,false,true,s.FiveHour.Remaining))
+        using(var baseline=Paint.Meter(scale,68,false,true)){
+            if(tile.Width<=baseline.Width || tile.Height!=baseline.Height)throw new Exception("Dual tray size");
+            CheckBaseline(scale);
+            if(scale==1.5f){
+                int margin=Paint.Px(8,scale),barHeight=Paint.Px(48,scale);
+                int w=fly.Width+margin*2,barY=fly.Height+2*margin;
+                using(var screenshot=new Bitmap(w,barY+barHeight))
+                using(var g=Graphics.FromImage(screenshot)){
+                    g.Clear(Color.FromArgb(25,25,25));
+                    using(var menu=new Bitmap(fly.Width,fly.Height)){
+                        fly.DrawToBitmap(menu,new Rectangle(0,0,fly.Width,fly.Height));
+                        g.TranslateTransform(margin,margin);g.SetClip(fly.Region,System.Drawing.Drawing2D.CombineMode.Replace);
+                        g.DrawImageUnscaled(menu,Point.Empty);g.ResetClip();g.ResetTransform();
+                    }
+                    using(var brush=new SolidBrush(Color.FromArgb(34,33,45)))g.FillRectangle(brush,0,barY,w,barHeight);
+                    using(var line=new Pen(Color.FromArgb(71,70,78)))g.DrawLine(line,0,barY,w,barY);
+                    g.DrawImageUnscaled(tile,(w-tile.Width)/2,barY+(barHeight-tile.Height)/2);
+                    screenshot.Save("CodexWeek-Plus.png",System.Drawing.Imaging.ImageFormat.Png);
+                }
+            }
+        }
+        if(scale==1.25f)Capture(fly,"Plus125");
+        fly.Expanded=false;fly.LayoutAt(anchor,slot,false);
+        if(fly.ResetButton.Visible || !fly.RefreshButton.Visible)throw new Exception("Plus compact");
+        if(scale==1.25f)Capture(fly,"PlusCompact");
+        fly.Expanded=true;fly.Confirming=true;fly.LayoutAt(anchor,slot,false);
+        if(scale==1.25f)Capture(fly,"PlusConfirm");
+        fly.Confirming=false;
+    }
+    static void CheckBaseline(float scale){
+        using(var tile=Paint.Meter(scale,68,false,false,8)){
+            int left=-1,slash=-1,right=-1;
+            int start=Paint.Px(8,scale)+Paint.Px(16,scale)+Paint.Px(4,scale);
+            for(int y=0;y<tile.Height;y++)for(int x=start;x<tile.Width;x++){
+                Color ink=tile.GetPixel(x,y);
+                if(ink.A<64)continue;
+                if(ink.R>ink.G+40)left=y;
+                else if(ink.R<224)slash=y;
+                else right=y;
+            }
+            if(left<0 || slash!=left || slash!=right)
+                throw new Exception("Baseline "+scale+" "+left+"/"+slash+"/"+right);
+            Console.WriteLine("At {0}% bottom pixels: {1} / {2} / {3}",scale*100,left,slash,right);
+        }
+    }
+    static void Capture(Form f,string name){
+        using(var b=new Bitmap(f.Width,f.Height)){
+            f.DrawToBitmap(b,new Rectangle(0,0,b.Width,b.Height));
+            b.Save(name+".png");
+        }
+    }
+}

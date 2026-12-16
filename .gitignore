@@ -1,0 +1,5 @@
+*.exe
+*.ico
+windows/*.png
+macos/build/
+.DS_Store

@@ -36,6 +36,7 @@ func runTests() throws {
         if !value { fatalError("\(why) at \(line)") }
     }
     let manifest = try Data(contentsOf: URL(fileURLWithPath: "../release/test-manifest.txt"))
+    try testActivity()
     let cert = try Data(contentsOf: URL(fileURLWithPath: "../release/Update.cer"))
     let newer = try Release.parse(manifest, current: "0.0.0", certificate: cert)
     check(newer?.version == "0.0.1")
@@ -302,4 +303,42 @@ func runTests() throws {
         check((try? Client(executable: tmp, timeout: 0.3)) == nil)
     }
     print("\(total) macOS checks passed, including menu, settings, reset simulation and CLI transport.")
+}
+
+func testActivity() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("WeekHistory-"+UUID().uuidString)
+    let sessions = root.appendingPathComponent("sessions")
+    try fm.createDirectory(at:sessions,withIntermediateDirectories:true)
+    defer { try? fm.removeItem(at:root) }
+    let file = sessions.appendingPathComponent("rollout-sample.jsonl")
+    let line = #"{"timestamp":"2025-01-03T03:02:16.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":100},"last_token_usage":{"input_tokens":80,"output_tokens":20,"cached_input_tokens":30,"total_tokens":100}}}}"#
+    let data = """
+    {"timestamp":"2025-01-03T03:01:00Z","type":"session_meta","payload":{"id":"a","creator_account_id":"test"}}
+    {"timestamp":"2025-01-03T03:02:10Z","type":"event_msg","payload":{"type":"task_started","turn_id":"t"}}
+    \(line)
+    \(line)
+    {"timestamp":"2025-01-03T03:02:20Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"t"}}
+
+    """
+    try data.write(to:file,atomically:true,encoding:.utf8)
+    let reader = ActivityReader()
+    let other = try reader.read(home:root,account:"wrong",profile:UsageBook())
+    precondition(other.empty)
+    for _ in 0..<2 {
+        let book = try reader.read(home:root,account:"test",profile:UsageBook())
+        let u = book.sum(.distantPast,.distantFuture,true)
+        precondition(u.local==100 && u.calls==1 && u.millis==10000 && u.cached==30)
+    }
+    var u = UsageBook()
+    u.profile(Data(#"{"dailyUsageBuckets":[{"startDate":"2025-01-03","tokens":7000000000}]}"#.utf8))
+    let start = 1735862400.0
+    ActivityReader.merge(&u,[.init(start:1000,end:3200),.init(start:1500,end:4500)],[
+        .init(at:start,reset:start+100,used:72,minutes:10080),
+        .init(at:start+1,reset:start+100,used:78,minutes:10080),
+        .init(at:start+2,reset:start+604802,used:1,minutes:10080)
+    ])
+    let all = u.sum(.distantPast,.distantFuture,false)
+    precondition(all.account==7000000000 && all.millis==3500 && all.week==7 && all.five==nil && all.reset != nil)
+    print("Activity counters, overlapping turns, reset, duplicates and account isolation passed")
 }

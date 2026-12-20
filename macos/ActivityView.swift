@@ -310,9 +310,10 @@ final class ActivityView: Dashboard {
             total += count;peak = max(peak,cumulative ? total : count)
         }
         total = 0
-        let colors = [0x194a72,0x1161a3,0x0d7ad2,0x2788dc].map {
-            NSColor(srgbRed:CGFloat($0 >> 16)/255,green:CGFloat(($0 >> 8)&255)/255,blue:CGFloat($0&255)/255,alpha:1)
+        func blue(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> NSColor {
+            NSColor(srgbRed:r/255,green:g/255,blue:b/255,alpha:1)
         }
+        let colors = [blue(25,74,114),blue(17,97,163),blue(13,122,210),blue(39,136,220)]
         let today = now
         for i in page.cells.indices {
             let frame = box(i), cell = page.cells[i], edge = page.edges[i]

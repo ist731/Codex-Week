@@ -171,7 +171,7 @@ class InterfaceTests {
             fly.LayoutAt(anchor,slot,(mask&1)==1);
             if(fly.Options.Mask!=(mask&~8))throw new Exception("preference round trip");
             foreach(Control b in fly.Controls)if(b.Visible){
-                if(!fly.ClientRectangle.Contains(b.Bounds))throw new Exception("clipped");
+                if(!fly.ClientRectangle.Contains(b.Bounds))throw new Exception("clipped "+mask+" "+b.Text+" "+b.Bounds+" in "+fly.ClientRectangle);
                 foreach(Control other in fly.Controls)if(other.Visible && b!=other && b.Bounds.IntersectsWith(other.Bounds))
                     throw new Exception("overlap");
             }

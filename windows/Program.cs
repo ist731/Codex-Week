@@ -61,7 +61,7 @@ namespace CodexWeek {
             panel=new Flyout();
             if(read==null) panel.Options=Appearance.Load();
             panel.SettingsChanged+=delegate(bool save){
-                if(!panel.Options.Activity)ClearActivity();
+                if(!panel.Options.Activity && activityOwner!=null)ClearActivity();
                 if(save && read==null && !panel.Options.Save())
                     MessageBox.Show(panel,"Не удалось сохранить настройки.","Codex Week");
                 Render();

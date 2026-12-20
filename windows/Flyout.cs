@@ -262,13 +262,15 @@ namespace CodexWeek {
         internal void LayoutAt(Rectangle anchor,Bar.Slot slot,bool light){
             SuspendLayout();
             Activity.Reduce=0;
+            float scale=slot.Scale;
             if(ShowActivity){
-                float room=(Screen.FromHandle(slot.Hwnd).Bounds.Height-slot.Taskbar.Height-12)/slot.Scale;
+                float room=(Screen.FromHandle(slot.Hwnd).Bounds.Height-slot.Taskbar.Height-12*scale)/scale;
                 while(Activity.Reduce<7 && RefreshTop+4*ButtonHeight+3*Gap+12>room)Activity.Reduce++;
+                scale=Math.Min(scale,Math.Max(0.65f,room*scale/(RefreshTop+4*ButtonHeight+3*Gap+12)));
             }
-            bool rescale=factor!=slot.Scale || isLight!=light;
+            bool rescale=factor!=scale || isLight!=light;
             if(rescale){
-                factor=slot.Scale; isLight=light;
+                factor=scale; isLight=light;
                 BackColor=light?Color.FromArgb(250,250,250):Color.FromArgb(44,44,44);
                 ink=light?Color.FromArgb(22,22,22):Color.FromArgb(249,249,249);
                 edge=light?Color.FromArgb(204,204,204):Color.FromArgb(72,72,72);

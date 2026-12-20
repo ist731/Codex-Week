@@ -93,6 +93,16 @@ namespace CodexWeek {
                 app.WaitForRead();
                 AssertFrame(calls==2 && !menu.Visible && layer.Handle==handle,"background refresh end");
                 app.shown=true;menu.Expanded=true;app.ShowPanel();app.Render();
+                menu.Configure(true);
+                menu.Choices[4].PerformClick();
+                menu.Configure(false);
+                AssertFrame(menu.ShowActivity && menu.Activity.Visible,"activity enabled");
+                app.activityOwner="TEST";
+                app.activityCache=new ActivityReader();
+                menu.Configure(true);
+                menu.Choices[4].PerformClick();
+                menu.Configure(false);
+                AssertFrame(!menu.ShowActivity && app.activityCache==null && app.activityOwner==null,"activity disabled");
                 var menuRect=menu.Bounds;
                 var menuHandle=menu.Handle;
                 for(int i=0;i<5;i++){

@@ -117,13 +117,14 @@ namespace CodexWeek {
         internal void Data(UsageBook value,string message){
             book=value??new UsageBook();status=message;
             if(value==null){first=last=null;anchor=DateTime.Today;selecting=false;}
-            Rebuild();
+            Rebuild(false);
         }
-        void Rebuild(){
+        void Rebuild(bool changed=true){
             bool hadPage=page!=null;
+            int previous=hadPage?PanelHeight:0;
             page=new ActivityPage(book,mode,anchor);
             hot=-1;Invalidate();
-            if(hadPage && Resized!=null)Resized();
+            if(hadPage && (changed || previous!=PanelHeight) && Resized!=null)Resized();
         }
         internal void SelectMode(int m){
             anchor=last??first??DateTime.Today;

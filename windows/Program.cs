@@ -9,7 +9,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Codex Week")]
 [assembly: AssemblyDescription("Индикатор лимитов Codex")]
 [assembly: AssemblyProduct("Codex Week")]
-[assembly: AssemblyVersion("1.6.1.0")]
+[assembly: AssemblyVersion("1.7.0.0")]
 
 namespace CodexWeek {
     static class Program {
@@ -61,6 +61,7 @@ namespace CodexWeek {
             panel=new Flyout();
             if(read==null) panel.Options=Appearance.Load();
             panel.SettingsChanged+=delegate(bool save){
+                if(!panel.Options.Activity)ClearActivity();
                 if(save && read==null && !panel.Options.Save())
                     MessageBox.Show(panel,"Не удалось сохранить настройки.","Codex Week");
                 Render();
@@ -78,7 +79,7 @@ namespace CodexWeek {
                 if(e.KeyCode==Keys.F5 && !panel.Configuring && !panel.Confirming && !panel.Busy) Read(false);
             };
             panel.Deactivate+=delegate{
-                if(!closed && panel.Visible && panel.Expanded && !meter.Bounds.Contains(Cursor.Position)) Dismiss();
+                if(!closed && panel.Visible && panel.Expanded && !panel.Activity.Saving && !meter.Bounds.Contains(Cursor.Position)) Dismiss();
             };
             panel.FormClosing+=delegate(object sender,FormClosingEventArgs e){
                 // Alt+F4 closes the flyout, but the next click must be able to reopen it.
@@ -91,7 +92,46 @@ namespace CodexWeek {
             panel.Quit+=delegate{if(!panel.Writing) ExitThread();};
             timer.Interval=50;timer.Tick+=delegate{Tick();};timer.Start();
         }
+        CancellationTokenSource activityJob;
+        ActivityReader activityCache;
+        string activityOwner;
+        DateTimeOffset nextActivity;
+        void ClearActivity(){
+            if(activityJob!=null){activityJob.Cancel();activityJob=null;}
+            activityCache=null;activityOwner=null;nextActivity=DateTimeOffset.MinValue;
+            if(!closed)panel.Activity.Data(null,"Загрузка…");
+        }
+        async void RefreshActivity(string account){
+            var job=new CancellationTokenSource();
+            activityJob=job;
+            activityOwner=account;
+            var reader=activityCache??(activityCache=new ActivityReader());
+            try{
+                var book=await Task.Run(()=>Api.Profile(account));
+                if(job.IsCancellationRequested||closed)return;
+                if(nextActivity==DateTimeOffset.MinValue)panel.Activity.Data(book.DailyOnly(),"Читаем локальные счётчики…");
+                var home=Environment.GetEnvironmentVariable("CODEX_HOME");
+                if(string.IsNullOrWhiteSpace(home))home=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
+                await Task.Run(delegate{
+                    reader.Read(home,account,book,job.Token);
+                    ActivityReader.ConfirmedMarks(account,book);
+                });
+                if(!job.IsCancellationRequested&&!closed){
+                    panel.Activity.Data(book,"");
+                    nextActivity=Now.AddMinutes(3);
+                }
+            }catch(Exception){
+                if(!job.IsCancellationRequested&&!closed){
+                    panel.Activity.Data(null,"Нет данных о расходе");
+                    nextActivity=Now.AddMinutes(1);
+                }
+            }finally{
+                if(activityJob==job)activityJob=null;
+                job.Dispose();
+            }
+        }
         void Dismiss(){
+            if(panel.Activity.Saving)return;
             if(!panel.Visible)return;
             panel.Expanded=false;panel.Configuring=false;panel.Confirming=false;panel.Preparing=false;panel.Hide();
             Render();
@@ -190,6 +230,15 @@ namespace CodexWeek {
                     }
                 }
                 if(open.WaitOne(0)) Expand();
+                if(updatesEnabled && panel.Options.Activity){
+                    var account=panel.Data==null?null:panel.Data.Account;
+                    if(activityOwner!=null && activityOwner!=account)ClearActivity();
+                    if(panel.ShowActivity && panel.Visible && !panel.Busy && !panel.Activity.Saving && activityJob==null){
+                        if(account==null && activityOwner==null){
+                            if(nextActivity<=now){panel.Activity.Data(null,"Нет данных аккаунта");nextActivity=now.AddSeconds(5);}
+                        }else if(account!=null && (nextActivity<=now||nextActivity>now.AddMinutes(3)))RefreshActivity(account);
+                    }
+                }
                 if(updatesEnabled && !checkingUpdate && !panel.Visible && !panel.Busy && !panel.Writing &&
                    !panel.Confirming && !panel.Preparing && !hovering){
                     if(pendingUpdate!=null){
@@ -251,6 +300,7 @@ namespace CodexWeek {
         }
         async void Read(bool prepare){
             if(panel.Busy || panel.Confirming || closed)return;
+            if(panel.ShowActivity && !prepare)nextActivity=DateTimeOffset.MinValue;
             string before=panel.Data==null?null:panel.Data.Account;
             panel.Busy=true;panel.Preparing=prepare;panel.Notice="";
             if(panel.Visible) panel.LayoutAt(meter.Bounds,slot,light);
@@ -281,6 +331,10 @@ namespace CodexWeek {
             catch{outcome=Outcome.Failed;}
             if(closed)return;
             panel.Writing=false;
+            if(outcome==Outcome.Reset && panel.Options.Activity){
+                ActivityReader.Record(panel.Data.Account,Now);
+                nextActivity=DateTimeOffset.MinValue;
+            }
             if(panel.Visible) panel.LayoutAt(meter.Bounds,slot,light);
             // Always read again. Never infer a new percentage from a write result.
             await Fetch(false,false);
@@ -298,7 +352,7 @@ namespace CodexWeek {
         }
         protected override void Dispose(bool disposing){
             if(disposing && !closed) {
-                closed=true;timer.Stop();timer.Dispose();panel.Dispose();meter.Dispose();
+                closed=true;ClearActivity();timer.Stop();timer.Dispose();panel.Dispose();meter.Dispose();
             }
             base.Dispose(disposing);
         }

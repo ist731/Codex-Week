@@ -42,7 +42,7 @@ final class Client {
         process.standardError = FileHandle.nullDevice
         try process.run()
         do {
-            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.6.1"
+            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.7.0"
             _ = try rpc("initialize", ["clientInfo": ["name": "codex_week", "title": "Codex Week", "version": version]])
             try send(["method": "initialized", "params": [String: String]()])
         } catch { stop(); throw error }
@@ -101,6 +101,14 @@ final class Client {
 
     func read(details: Bool) throws -> Snapshot {
         try Snapshot(rpc("account/rateLimits/read", details ? nil : ["excludeResetCreditDetails": true]))
+    }
+
+    func profile(for account: String) throws -> UsageBook {
+        guard try read(details: false).account == account else { throw ClientError.invalid }
+        var book = UsageBook()
+        if let result = try? rpc("account/usage/read", [:]) { book.profile(result) }
+        else { book.partial = true }
+        return book
     }
 
     func redeem(_ attempt: Attempt) -> ResultMessage {

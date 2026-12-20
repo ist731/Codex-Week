@@ -68,6 +68,11 @@ final class Menu: NSObject, NSPopoverDelegate {
     var timer: Timer?
     var actions = [String: Action]()
     private var spinner: RefreshGlyph?
+    let activity = ActivityView()
+    private var activityReader = ActivityReader()
+    private var activityTask: Task<Void,Never>?
+    private var activityAccount: String?
+    private var activityDue = Date.distantPast
 
     init(testing: Bool = false) {
         self.testing = testing
@@ -78,6 +83,7 @@ final class Menu: NSObject, NSPopoverDelegate {
         content.view = NSView()
         pop.contentViewController = content
         pop.animates = false
+        activity.resize = { [weak self] in self?.paint() }
         item.button?.image = NSImage(systemSymbolName: "terminal", accessibilityDescription: "Codex Week")
         item.button?.imagePosition = .imageLeading
         item.button?.target = self
@@ -107,7 +113,8 @@ final class Menu: NSObject, NSPopoverDelegate {
 
     func tick(_ now: Date = Date()) {
         guard !busy else { return }
-        if !testing && !pop.isShown && !confirming && !writing {
+        updateActivity(now)
+        if !testing && !pop.isShown && !confirming && !writing && !activity.saving {
             if pendingUpdate != nil {
                 if applyUpdate() { NSApp.terminate(nil); return }
             } else if !checkingUpdate && (now >= nextUpdate || nextUpdate.timeIntervalSince(now) > 21601) {
@@ -145,6 +152,54 @@ final class Menu: NSObject, NSPopoverDelegate {
         }
     }
 
+    private func updateActivity(_ now: Date) {
+        guard !testing else { return }
+        if activityAccount != nil && (!options.activity || activityAccount != data?.account) {
+            activityTask?.cancel(); activityTask = nil
+            activityReader = ActivityReader(); activityAccount = nil
+            activity.data(nil,"Загрузка…"); activityDue = .distantPast
+        }
+        guard options.activity, pop.isShown, !settings, !confirming, !writing, !busy, !activity.saving,
+              activityTask == nil, activityDue <= now || activityDue.timeIntervalSince(now)>181 else { return }
+        guard let id = data?.account else {
+            activity.data(nil,"Нет данных аккаунта"); activityDue = now.addingTimeInterval(5); return
+        }
+        activityAccount = id
+        let reader = activityReader
+        let showEarly = activity.book.empty
+        activityTask = Task { @MainActor [weak self] in
+            let worker = Task.detached(priority:.utility) { [weak self] () throws -> UsageBook in
+                let profile = try Client().profile(for:id)
+                try Task.checkCancellation()
+                if showEarly {
+                    await self?.showDaily(profile,for:id)
+                }
+                let home = ProcessInfo.processInfo.environment["CODEX_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath:$0) } ??
+                    FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
+                var result = try reader.read(home:home,account:id,profile:profile,cancelled:{ Task.isCancelled })
+                result.restore(id)
+                return result
+            }
+            let output = await withTaskCancellationHandler(operation: { await worker.result },onCancel: { worker.cancel() })
+            guard let self, !Task.isCancelled, self.activityAccount == id else { return }
+            self.activityTask = nil
+            switch output {
+            case .success(let result):
+                self.activity.data(result,"")
+                self.activityDue = Date().addingTimeInterval(180)
+            case .failure:
+                self.activity.data(nil,"Нет данных о расходе")
+                self.activityDue = Date().addingTimeInterval(60)
+            }
+            self.paint()
+        }
+    }
+
+    @MainActor private func showDaily(_ profile: UsageBook, for id: String) {
+        guard options.activity && activityAccount == id && !Task.isCancelled else { return }
+        activity.data(profile,"Читаем локальные счётчики…")
+    }
+
     func fetch(prepare: Bool = false, attempt: Attempt? = nil) {
         guard !busy, !testing else { return }
         let prior = data?.account
@@ -175,6 +230,9 @@ final class Menu: NSObject, NSPopoverDelegate {
                     self.error = (failure as? ClientError) == .missing ? "Проверьте установку Codex CLI" : "Нет связи с Codex"
                 }
                 if let outcome { self.notice = outcome.rawValue }
+                if outcome == .success && self.options.activity, let prior { UsageBook.record(prior) }
+                self.activityDue = .distantPast
+                self.updateActivity(Date())
                 self.due = Date().addingTimeInterval(self.error.isEmpty ? 180 : 60)
                 self.paint()
             }
@@ -277,8 +335,8 @@ final class Menu: NSObject, NSPopoverDelegate {
             option("five", "Лимит на 5 часов", \.five)
             option("week", "Недельный лимит", \.week)
             option("credits", "Баланс кредитов", \.credits)
-            option("divider", "Разделитель", \.divider)
             option("compact", "Компактные кнопки", \.compact)
+            option("activity", "Активность токенов", \.activity)
             row(button("done", "Готово") { m in m.settings = false; m.paint() }, h)
         } else if confirming, let snapshot = data {
             label("Сбросить лимиты Codex?", true)
@@ -292,30 +350,49 @@ final class Menu: NSObject, NSPopoverDelegate {
             }, h)
             row(button("cancel", "Отмена") { m in m.confirming = false; m.paint() }, h)
         } else {
-            if options.five { period("Лимит на 5 часов", data?.five) }
-            if options.week { period("Недельный лимит", data?.week) }
-            if options.credits, let amount = data?.balance { label("Кредиты · " + amount, true) }
-            if rows.isEmpty { label("Codex Week", true) }
-            if busy { label(writing ? "Сбрасываем…" : "Обновляем…") }
-            else if !error.isEmpty { label(error) }
-            else if let data {
-                fmt.dateFormat = "HH:mm"
-                label("Обновлено в " + fmt.string(from: data.checked) + " · Codex")
+            let five = options.five ? data?.five : nil
+            let week = options.week ? data?.week : nil
+            let limits = [("5 часов",five),("Неделя",week)].filter { $0.1 != nil }
+            if !limits.isEmpty {
+                let box = NSView()
+                let cardWidth = limits.count==2 ? (width-8)/2 : width
+                for (i,pair) in limits.enumerated() {
+                    let card = LimitCard(frame:NSRect(x:CGFloat(i)*(cardWidth+8),y:0,width:cardWidth,height:55))
+                    card.name = pair.0; card.windowValue = pair.1
+                    box.addSubview(card)
+                }
+                row(box,55)
+            }
+            if options.credits, let amount = data?.balance {
+                let card = LimitCard()
+                card.balance = amount
+                row(card,33)
+            }
+            if rows.isEmpty { label("Codex Week",true) }
+            if options.activity {
+                activity.reduce = 0
+                let screen = item.button?.window?.screen ?? NSScreen.main
+                let maxHeight = (screen?.visibleFrame.height ?? 800)-35
+                while activity.reduce < 7 && y+activity.height+4*(h+gap)+52>maxHeight { activity.reduce += 1 }
+                row(activity,activity.height)
             }
             if !notice.isEmpty { label(notice) }
-            y += 4
-            let refresh = button("refresh", "     Обновить", !busy) { $0.fetch() }
-            let icon = RefreshGlyph(frame: NSRect(x: width / 2 - 43, y: (h - 16) / 2, width: 16, height: 16))
+            let status = NSTextField(labelWithString:"")
+            status.alignment = .center; status.font = .systemFont(ofSize:12); status.textColor = .secondaryLabelColor
+            if busy { status.stringValue = writing ? "Сбрасываем…" : "Обновляем…" }
+            else if !error.isEmpty { status.stringValue = error }
+            else if let data { fmt.dateFormat = "HH:mm"; status.stringValue = "Обновлено в "+fmt.string(from:data.checked) }
+            row(status,17)
+            let refresh = button("refresh", "     Обновить данные", !busy) { m in
+                m.activityDue = .distantPast
+                m.fetch()
+            }
+            let icon = RefreshGlyph(frame:NSRect(x:width/2-70,y:(h-16)/2,width:16,height:16))
             refresh.addSubview(icon)
             spinner = icon
             if busy && pop.isShown { icon.start() }
-            row(refresh, h)
-            if options.divider {
-                let separator = NSBox()
-                separator.boxType = .separator
-                row(separator, 1)
-            }
-            let count = data?.count.map { "  ·  Доступно \($0)" } ?? ""
+            row(refresh,h)
+            let count = data?.count.map { "  •  Доступно \($0)" } ?? ""
             row(button("reset", "Сбросить лимиты" + count, !busy && data?.canReset == true) { $0.fetch(prepare: true) }, h)
             let container = NSView()
             let login = toggleButton("startup", "Запускать при входе", !testing && SMAppService.mainApp.status == .enabled) { $0.startup() }

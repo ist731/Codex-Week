@@ -31,14 +31,15 @@ namespace CodexWeek {
 
     internal sealed class Appearance {
         const string Key=@"HKEY_CURRENT_USER\Software\CodexWeek";
-        internal bool Hours=true,Week=true,Credits,Divider=true,Compact;
-        internal int Mask {get{return (Hours?1:0)|(Week?2:0)|(Credits?4:0)|(Divider?8:0)|(Compact?16:0);}}
+        internal bool Hours=true,Week=true,Credits,Compact,Activity;
+        // Bit 8 belonged to the old separator. Reusing it would opt existing users in.
+        internal int Mask {get{return (Hours?1:0)|(Week?2:0)|(Credits?4:0)|(Compact?16:0)|(Activity?32:0);}}
         internal static Appearance Decode(int mask){
-            if(mask<0 || mask>31)return new Appearance();
-            return new Appearance {Hours=(mask&1)!=0,Week=(mask&2)!=0,Credits=(mask&4)!=0,Divider=(mask&8)!=0,Compact=(mask&16)!=0};
+            if(mask<0 || mask>63)return new Appearance();
+            return new Appearance {Hours=(mask&1)!=0,Week=(mask&2)!=0,Credits=(mask&4)!=0,Compact=(mask&16)!=0,Activity=(mask&32)!=0};
         }
         internal static Appearance Load(){
-            try {return Decode((int)Registry.GetValue(Key,"Appearance",11));}
+            try {return Decode((int)Registry.GetValue(Key,"Appearance",3));}
             catch{return new Appearance();}
         }
         internal bool Save(){
@@ -179,6 +180,7 @@ namespace CodexWeek {
         internal bool Configuring;
         internal event Action<bool> SettingsChanged;
         internal readonly ActionButton Settings,Done;
+        internal readonly ActivityView Activity=new ActivityView();
         internal readonly ActionButton[] Choices;
         internal Limit Hours {get{return Data!=null && Options.Hours?Data.FiveHour:null;}}
         internal Limit Week {get{return Data!=null && Options.Week?Data.Weekly:null;}}
@@ -207,7 +209,7 @@ namespace CodexWeek {
             AutoScaleMode=AutoScaleMode.None;FormBorderStyle=FormBorderStyle.None;
             StartPosition=FormStartPosition.Manual;ShowInTaskbar=false;TopMost=true;
             DoubleBuffered=true;Text="Лимиты Codex";KeyPreview=true;
-            RefreshButton=Add("Обновить",delegate{Reload();}); RefreshButton.Arrow=true;
+            RefreshButton=Add("Обновить данные",delegate{Reload();}); RefreshButton.Arrow=true;
             ResetButton=Add("Сбросить лимиты…",delegate{RequestReset();});
             startup=Add("Запускать с Windows",delegate{
                 try {Startup.Toggle();autoStart=Startup.Enabled; UpdateControls();}
@@ -218,14 +220,16 @@ namespace CodexWeek {
                 Choice("Лимит на 5 часов",delegate{Options.Hours=!Options.Hours;}),
                 Choice("Недельный лимит",delegate{Options.Week=!Options.Week;}),
                 Choice("Баланс кредитов",delegate{Options.Credits=!Options.Credits;}),
-                Choice("Разделитель",delegate{Options.Divider=!Options.Divider;}),
-                Choice("Компактные кнопки",delegate{Options.Compact=!Options.Compact;})
+                Choice("Компактные кнопки",delegate{Options.Compact=!Options.Compact;}),
+                Choice("Активность токенов",delegate{Options.Activity=!Options.Activity;})
             };
             Done=Add("Готово",delegate{Configure(false);});
             exit=Add("Выход",delegate{Quit();});
             BackButton=Add("Отмена",delegate{CancelReset();});
             AcceptChoice=Add("Использовать сброс",delegate{Commit();});AcceptChoice.Primary=true;
             autoStart=initialStartup??Startup.Enabled;
+            Controls.Add(Activity);
+            Activity.Resized+=delegate{if(SettingsChanged!=null)SettingsChanged(false);};
         }
         protected override bool ShowWithoutActivation {get{return true;}}
         protected override void OnVisibleChanged(EventArgs e){
@@ -248,13 +252,20 @@ namespace CodexWeek {
         protected override void Dispose(bool disposing){
             if(disposing)DropFonts();base.Dispose(disposing);
         }
+        bool Cards {get{return Expanded && !Confirming && (Hours!=null||Week!=null);}}
         int ExtraRows {get{return (Hours!=null && Week!=null?46:0)+(Balance!=null && (Hours!=null || Week!=null)?24:0);}}
         int ButtonHeight {get{return Options.Compact?27:34;}}
         int Gap {get{return Options.Compact?4:7;}}
-        int DividerSpace {get{return Options.Divider?(Options.Compact?12:20):Gap;}}
-        int RefreshTop {get{return 76+ExtraRows+(Notice.Length>0?38:0);}}
+        internal bool ShowActivity{get{return Options.Activity && Expanded && !Confirming && !Configuring;}}
+        int ContentBottom {get{return (Cards?73:Balance==null?48:11)+(Balance!=null?40:0);}}
+        int RefreshTop {get{return (Expanded?ContentBottom+25:76+ExtraRows)+(Notice.Length>0?38:0)+(ShowActivity?Activity.PanelHeight:0);}}
         internal void LayoutAt(Rectangle anchor,Bar.Slot slot,bool light){
             SuspendLayout();
+            Activity.Reduce=0;
+            if(ShowActivity){
+                float room=(Screen.FromHandle(slot.Hwnd).Bounds.Height-slot.Taskbar.Height-12)/slot.Scale;
+                while(Activity.Reduce<7 && RefreshTop+4*ButtonHeight+3*Gap+12>room)Activity.Reduce++;
+            }
             bool rescale=factor!=slot.Scale || isLight!=light;
             if(rescale){
                 factor=slot.Scale; isLight=light;
@@ -266,7 +277,9 @@ namespace CodexWeek {
                 normal=new Font("Segoe UI",S(11.6),GraphicsUnit.Pixel);
                 strong=new Font("Segoe UI Semibold",S(12.4),GraphicsUnit.Pixel);
                 body=new Font("Segoe UI",S(12),GraphicsUnit.Pixel);
-                foreach(ActionButton b in Controls){
+                foreach(Control control in Controls){
+                    var b=control as ActionButton;
+                    if(b==null)continue;
                     b.ScaleFactor=factor; b.BackColor=BackColor;b.Font=body;b.Ink=ink;
                     b.Fill=light?Color.FromArgb(232,232,232):Color.FromArgb(63,63,63);
                     b.Highlight=light?Color.FromArgb(220,220,220):Color.FromArgb(78,78,78);
@@ -274,7 +287,7 @@ namespace CodexWeek {
                 foreach(Font f in old) if(f!=null) f.Dispose();
             }
             int step=ButtonHeight+Gap;
-            int resetTop=RefreshTop+ButtonHeight+DividerSpace;
+            int resetTop=RefreshTop+ButtonHeight+Gap;
             int height=Configuring?38+Choices.Length*step+ButtonHeight+12:Confirming?242:
                 (Expanded?resetTop+2*step:RefreshTop)+ButtonHeight+12;
             int w=S(274),h=S(height);
@@ -289,6 +302,9 @@ namespace CodexWeek {
                 if(prior!=null)prior.Dispose();
             }
             int left=S(12),full=w-left*2,bh=S(ButtonHeight);
+            Activity.Bounds=new Rectangle(left,S(ContentBottom),full,S(Activity.PanelHeight-6));
+            Activity.Visible=ShowActivity;
+            Activity.Theme(factor,BackColor,ink,detail);
             RefreshButton.Bounds=new Rectangle(left,S(RefreshTop),full,bh);
             ResetButton.Bounds=new Rectangle(left,S(resetTop),full,bh);
             startup.Bounds=new Rectangle(left,S(resetTop+step),full-bh-S(Gap),bh);
@@ -311,12 +327,12 @@ namespace CodexWeek {
             for(int i=0;i<Choices.Length;i++){
                 var button=Choices[i];
                 button.Visible=Configuring;
-                bool on=(Options.Mask & (1<<i))!=0;
+                bool on=(Options.Mask & (1<<(i<3?i:i+1)))!=0;
                 if(button.SwitchState!=on){button.SwitchState=on;button.Invalidate();}
                 button.AccessibleName=button.Text+(on?", включено":", выключено");
             }
             ResetButton.Enabled=!Busy && Data!=null && Data.CanReset;
-            string count=Data!=null && Data.Available.HasValue?"  ·  Доступно "+Data.Available:"";
+            string count=Data!=null && Data.Available.HasValue?"  •  Доступно "+Data.Available:"";
             ResetButton.Text=Preparing?"Проверяем…":Writing?"Сбрасываем…":"Сбросить лимиты"+count;
             ResetButton.AccessibleName=ResetButton.Text;
             if(startup.SwitchState!=autoStart){startup.SwitchState=autoStart;startup.Invalidate();}
@@ -331,6 +347,20 @@ namespace CodexWeek {
             var flags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.VerticalCenter;
             flags|=wrap?TextFormatFlags.WordBreak:TextFormatFlags.SingleLine;
             TextRenderer.DrawText(g,value,f,new Rectangle(S(x),S(y),S(width),S(h)),color,flags);
+        }
+        void Card(Graphics g,Limit value,string title,int x,int w){
+            var bg=isLight?Color.FromArgb(235,236,238):Color.FromArgb(57,57,59);
+            var accent=value.Remaining<=20?(isLight?Color.FromArgb(190,36,32):Color.FromArgb(255,112,106)):
+                (isLight?Color.FromArgb(0,104,197):Color.FromArgb(119,194,255));
+            using(var p=CodexWeek.Paint.Round(S(x),S(11),S(w),S(55),S(7)))
+            using(var b=new SolidBrush(bg))g.FillPath(b,p);
+            Line(g,title,strong,ink,x+9,15,w-55,18);
+            TextRenderer.DrawText(g,value.Remaining+"%",strong,new Rectangle(S(x+w-47),S(15),S(38),S(18)),accent,TextFormatFlags.NoPadding|TextFormatFlags.Right|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
+            using(var p=CodexWeek.Paint.Round(S(x+9),S(36),S(w-18),S(3),S(1.3)))
+            using(var b=new SolidBrush(isLight?Color.FromArgb(206,210,215):Color.FromArgb(83,83,86)))g.FillPath(b,p);
+            if(value.Remaining>0)using(var p=CodexWeek.Paint.Round(S(x+9),S(36),S(Math.Max(3,(w-18)*value.Remaining/100.0)),S(3),S(1.3)))
+            using(var b=new SolidBrush(accent))g.FillPath(b,p);
+            if(value.Reset.HasValue)Line(g,value.Reset.Value.LocalDateTime.ToString("d MMM · HH:mm",Dates.Ru),normal,detail,x+9,42,w-16,18);
         }
         protected override void OnPaint(PaintEventArgs e){
             base.OnPaint(e);
@@ -357,15 +387,26 @@ namespace CodexWeek {
             }
             hours=Hours;week=Week;
             int offset=hours!=null && week!=null?46:0;
-            if(hours!=null){
+            if(Cards){
+                if(hours!=null)Card(g,hours,"5 часов",12,week==null?250:121);
+                if(week!=null)Card(g,week,"Неделя",hours==null?12:141,hours==null?250:121);
+                offset=18;
+            }else if(hours!=null){
                 Line(g,"Лимит на 5 часов · осталось "+hours.Remaining+" %",strong,ink,14,8,248,20);
                 if(hours.Reset.HasValue)Line(g,"Сброс "+Dates.Local(hours.Reset.Value),normal,detail,14,29,210,20);
             }
-            if(week!=null){
+            if(!Cards && week!=null){
                 Line(g,"Недельный лимит · осталось "+week.Remaining+" %",strong,ink,14,8+offset,248,20);
                 if(week.Reset.HasValue)Line(g,"Сброс "+Dates.Local(week.Reset.Value),normal,detail,14,29+offset,210,20);
             }
-            if(Balance!=null){
+            if(Balance!=null && Expanded){
+                int top=Cards?73:11;
+                using(var p=CodexWeek.Paint.Round(S(12),S(top),S(250),S(33),S(7)))
+                using(var fill=new SolidBrush(isLight?Color.FromArgb(235,236,238):Color.FromArgb(57,57,59))) g.FillPath(fill,p);
+                Line(g,"Кредиты",strong,ink,21,top+6,91,20);
+                TextRenderer.DrawText(g,Balance,strong,new Rectangle(S(103),S(top+6),S(149),S(20)),ink,
+                    TextFormatFlags.NoPadding|TextFormatFlags.VerticalCenter|TextFormatFlags.Right|TextFormatFlags.SingleLine);
+            }else if(Balance!=null){
                 int top=hours!=null || week!=null?52+offset:8;
                 Line(g,"Кредиты · "+Balance,strong,ink,14,top,248,20);
             }else if(week==null && hours==null){
@@ -376,12 +417,14 @@ namespace CodexWeek {
             bool any=hours!=null || week!=null || Balance!=null;
             string status=Busy?(Writing?"Сбрасываем…":Preparing?"Проверяем сбросы…":"Обновляем…"):
                 any && Error.Length>0?"Нет связи · данные на "+Updated.LocalDateTime.ToString("HH:mm"):
-                any?"Обновлено в "+Updated.LocalDateTime.ToString("HH:mm")+" · Codex":"";
-            Line(g,status,normal,detail,14,47+offset,210,20);
-            if(Notice.Length>0)Line(g,Notice,normal,ink,14,69+offset,246,36,true);
-            if(Expanded && Options.Divider){
-                int line=(RefreshButton.Bottom+ResetButton.Top)/2;
-                using(var p=new Pen(edge))g.DrawLine(p,S(12),line,Width-S(12),line);
+                any?"Обновлено в "+Updated.LocalDateTime.ToString("HH:mm"):"";
+            if(Expanded){
+                if(Notice.Length>0)Line(g,Notice,normal,ink,14,RefreshTop-64,246,36,true);
+                TextRenderer.DrawText(g,status,normal,new Rectangle(S(12),S(RefreshTop-25),S(250),S(21)),detail,
+                    TextFormatFlags.NoPadding|TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
+            }else{
+                Line(g,status,normal,detail,14,47+offset,210,20);
+                if(Notice.Length>0)Line(g,Notice,normal,ink,14,69+offset,246,36,true);
             }
         }
     }

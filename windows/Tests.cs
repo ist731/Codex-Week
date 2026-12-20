@@ -50,6 +50,7 @@ class Tests {
         PlusTests();
         BalanceTests();
         UpdateTests();
+        ActivityTests.Run(Check);
         Console.WriteLine("{0} tests passed",checks);
         if(Array.IndexOf(args,"--live")>=0) {
             var slot=Bar.Locate(true);

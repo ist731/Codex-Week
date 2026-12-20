@@ -156,20 +156,20 @@ class InterfaceTests {
         fly.Data.Balance="47,5";fly.LayoutAt(anchor,slot,false);
         if(fly.Balance!=null || fly.Settings.Width!=fly.Settings.Height || !fly.Settings.Visible)
             throw new Exception("gear/defaults");
-        int original=fly.Height;
+        int original=fly.RefreshButton.Height;
         fly.Settings.PerformClick();
         if(!fly.Configuring || fly.RefreshButton.Visible || fly.ResetButton.Visible || !fly.Done.Visible)
             throw new Exception("settings navigation");
         if(scale==1.5f)Capture(fly,"Settings");
-        for(int i=1;i<5;i++)fly.Choices[i].PerformClick();
+        for(int i=1;i<4;i++)fly.Choices[i].PerformClick();
         fly.Done.PerformClick();
-        if(fly.Configuring || fly.Height>=original || saves!=4 || fly.Week!=null || fly.Hours==null ||
-            fly.Balance!="47,5" || !fly.ResetButton.Enabled || fly.Options.Divider)throw new Exception("settings state");
+        if(fly.Configuring || fly.RefreshButton.Height>=original || saves!=3 || fly.Week!=null || fly.Hours==null ||
+            fly.Balance!="47,5" || !fly.ResetButton.Enabled || fly.Options.Activity)throw new Exception("settings state");
         if(scale==1.5f)Capture(fly,"CompactCredits");
-        for(int mask=0;mask<32;mask++){
+        for(int mask=0;mask<64;mask++){
             fly.Options=Appearance.Decode(mask);
             fly.LayoutAt(anchor,slot,(mask&1)==1);
-            if(fly.Options.Mask!=mask)throw new Exception("preference round trip");
+            if(fly.Options.Mask!=(mask&~8))throw new Exception("preference round trip");
             foreach(Control b in fly.Controls)if(b.Visible){
                 if(!fly.ClientRectangle.Contains(b.Bounds))throw new Exception("clipped");
                 foreach(Control other in fly.Controls)if(other.Visible && b!=other && b.Bounds.IntersectsWith(other.Bounds))
@@ -180,10 +180,30 @@ class InterfaceTests {
                 if((bitmap.Width==icon.Width)!=((mask&7)==0))throw new Exception("empty indicator");
         }
         using(var large=Paint.Meter(scale,100,false,false,100,"99999999999999,99")){}
+        fly.Options=Appearance.Decode(47);
+        fly.LayoutAt(anchor,slot,false);
+        var book=new UsageBook();
+        var today=DateTime.Today;
+        for(int i=0;i<106;i++){
+            if(i!=0 && (i*73)%11<3)continue;
+            var d=today.AddDays(-i);
+            book.Days[d]=137200+(i*7223987L)%34440100;
+            var hour=book.Hour(d);
+            hour.Local=book.Days[d];hour.Calls=35;hour.Millis=4673486;
+            hour.Week=(i+3)%6;
+            if(i==6||i==13)hour.Mark(d.AddHours(11),false);
+        }
+        fly.Activity.Data(book,"");
+        if(!fly.Activity.Visible || fly.Activity.Bottom>=fly.RefreshButton.Top)throw new Exception("activity layout");
+        for(int m=0;m<5;m++){
+            fly.Activity.SelectMode(m);
+            if(m==1)fly.Activity.Choose(today.Day-1);
+            if(scale==1.5f||scale==1f)Capture(fly,"Activity"+m+"-"+(int)(100*scale));
+        }
         fly.SettingsChanged-=update;
         fly.Options=new Appearance();
-        if(Appearance.Decode(99).Mask!=11)throw new Exception("invalid preference");
-        Console.WriteLine("32 option combinations, credit rendering, settings and gear at {0}%",scale*100);
+        if(Appearance.Decode(99).Mask!=3)throw new Exception("invalid preference");
+        Console.WriteLine("32 option combinations and 32 legacy settings at {0}%",scale*100);
     }
     static void CheckBaseline(float scale){
         using(var tile=Paint.Meter(scale,68,false,false,8)){

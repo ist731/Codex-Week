@@ -125,23 +125,28 @@ func runTests() throws {
         for child in view.subviews { check(view.bounds.contains(child.frame)) }
         for a in menu.actions.values { check(a.superview?.bounds.contains(a.frame) == true) }
     }
-    let full = menu.content.view.frame.height
+    let full = menu.actions["refresh"]!.frame.height
+    let oldOptions = try JSONDecoder().decode(Options.self,from:Data(#"{"five":false,"week":true,"credits":true,"compact":true,"divider":true}"#.utf8))
+    check(!oldOptions.activity && oldOptions.compact && !oldOptions.five && oldOptions.credits)
     check(menu.item.button?.title.trimmingCharacters(in: .whitespaces) == "8% / 68%")
     let gear = menu.actions["settings"]!
     check(gear.frame.width == gear.frame.height && gear.frame.minX > menu.actions["startup"]!.frame.maxX)
-    click("settings"); click("compact"); click("week"); click("credits"); click("divider")
+    click("settings"); click("compact"); click("week"); click("credits")
+    check(menu.actions["divider"] == nil)
+    click("activity");check(menu.options.activity);click("activity")
     validate()
     menu.options.save(store)
     check(Options.load(store) == menu.options)
     click("done")
     check(menu.item.button?.title.contains("8% / 47,5 кр.") == true)
-    check(menu.content.view.frame.height < full && !menu.content.view.subviews.contains { $0 is NSBox })
+    check(menu.actions["refresh"]!.frame.height < full && !menu.content.view.subviews.contains { $0 is NSBox })
     for mask in 0..<32 {
-        menu.options = Options(five: mask&1 != 0, week: mask&2 != 0, credits: mask&4 != 0, divider: mask&8 != 0, compact: mask&16 != 0)
+        menu.options = Options(five: mask&1 != 0, week: mask&2 != 0, credits: mask&4 != 0, compact: mask&16 != 0, activity: mask&8 != 0)
         menu.paint()
         validate()
         check(menu.item.button?.title.trimmingCharacters(in: .whitespaces) == s.components(menu.options).map { $0.0 }.joined(separator: " / "))
-        check(menu.content.view.subviews.contains { $0 is NSBox } == menu.options.divider)
+        check(!menu.content.view.subviews.contains { $0 is NSBox })
+        check((menu.activity.superview != nil) == menu.options.activity)
         check(menu.actions["reset"]?.isEnabled == true)
     }
     menu.options = Options()
@@ -222,6 +227,31 @@ func runTests() throws {
             menu.data = sample
             menu.paint()
             try capture("Menu")
+            var book = UsageBook()
+            let today = Clock.floor(Clock.local(Date()),1)
+            for i in 0..<90 where i==0 || i*73%11>=3 {
+                let d = Clock.step(today,1,-i)
+                book.days[d] = 137200+Int64((i*7223987)%34440100)
+                var u = Usage()
+                u.calls = 35;u.local = book.days[d]!;u.week = Double((i+3)%6);u.millis = 4673486
+                if i==6 || i==13 { u.mark(d.addingTimeInterval(39600),false) }
+                book.hours[d] = u
+            }
+            menu.options.activity = true; menu.options.credits = true
+            menu.activity.data(book,""); menu.paint()
+            for mode in [0,2,3,4,1] {
+                menu.activity.selectMode(mode)
+                validate()
+                for i in menu.activity.page.cells.indices {
+                    let r = menu.activity.box(i)
+                    check(r.width == r.height && menu.activity.bounds.contains(r))
+                }
+            }
+            let (low,high) = menu.activity.range(false)
+            check(low == today && Clock.step(today,1,1)==high)
+            check(ActivityPage.csv(book,low,high,0).components(separatedBy:"\r\n").count == 27)
+            try capture("Activity")
+            menu.options = Options();menu.paint()
         }
         click("settings"); validate()
         if pass == 0 {

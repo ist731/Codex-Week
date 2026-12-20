@@ -65,7 +65,7 @@ jobs:
           cp ../release/Update.cer "$app/Contents/Resources/"
           expected="$(plutil -extract CFBundleShortVersionString raw Info.plist)"
           plutil -replace CFBundleShortVersionString -string 0.0.0 "$app/Contents/Info.plist"
-          swiftc -swift-version 5 Limits.swift Client.swift Menu.swift Update.swift main.swift -o "$bin"
+          swiftc -swift-version 5 Limits.swift Client.swift Menu.swift Update.swift Activity.swift ActivityView.swift main.swift -o "$bin"
           codesign --force --sign - "$app"
           # The isolated client records only the version supplied by the app and its PID.
           cat > "$d/codex" <<'STUB'

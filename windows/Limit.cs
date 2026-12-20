@@ -205,6 +205,16 @@ namespace CodexWeek {
             });
         }
         internal static Outcome Redeem(ResetAttempt request){return Connect<Outcome>(request.Apply);}
+        internal static UsageBook Profile(string expected){
+            return Connect(delegate(Func<string,object,object> call){
+                var account=Limit.Get(call(ReadMethod,new {excludeResetCreditDetails=true}),"accountId") as string;
+                if(string.IsNullOrEmpty(expected)||expected!=account)throw new InvalidOperationException();
+                var book=new UsageBook();
+                try {book.Profile(call("account/usage/read",new {}));}
+                catch(IOException) {book.Partial=true;}
+                return book;
+            });
+        }
         static T Connect<T>(Func<Func<string,object,object>,T> work){
             var info=new ProcessStartInfo(Client(),"app-server --stdio"){
                 UseShellExecute=false, CreateNoWindow=true, WindowStyle=ProcessWindowStyle.Hidden,
@@ -217,7 +227,7 @@ namespace CodexWeek {
                 try{
                     p.BeginErrorReadLine();
                     p.StandardInput.AutoFlush=true;
-                    p.StandardInput.WriteLine(@"{""id"":1,""method"":""initialize"",""params"":{""clientInfo"":{""name"":""codex_week"",""title"":""Codex Week"",""version"":""1.6.1""}}}");
+                    p.StandardInput.WriteLine(@"{""id"":1,""method"":""initialize"",""params"":{""clientInfo"":{""name"":""codex_week"",""title"":""Codex Week"",""version"":""1.7.0""}}}");
                     Response(p,1,timer);
                     p.StandardInput.WriteLine(@"{""method"":""initialized"",""params"":{}}");
                     int id=1;

@@ -31,6 +31,26 @@ class ActivityTests {
         check(profile.Sum(day,day.AddDays(1),false).Tokens==7000000000,"one source only");
         var csv=ActivityPage.Csv(profile,day,day.AddDays(1),0);
         check(csv.Split('\n').Length==27 && csv.Contains("Итого") && !csv.Contains("7000000000"),"CSV by hour");
+        var daily=ActivityPage.Csv(profile,day,day.AddDays(1),1);
+        check(daily.Split('\n').Length==27 && daily.Contains("Итого;;7000000000;7000000000"),"day exports 24 local hours plus account total");
+        check(ActivityPage.Csv(profile,day,day.AddDays(7),2).Split('\n').Length==10,"week exports days");
+        var leap=new DateTime(2024,2,1);
+        check(ActivityPage.Csv(profile,leap,leap.AddMonths(1),3).Split('\n').Length==32,"February leap day");
+        check(ActivityPage.Csv(profile,leap,leap.AddYears(1),4).Split('\n').Length==15,"year exports months");
+        var previous=profile.Hour(day.AddHours(-2));previous.Local=17;previous.Calls=1;
+        var overlapping=profile.Hour(day.AddHours(2));overlapping.Local=100;overlapping.Calls=1;
+        check(profile.Sum(day.AddDays(-1),day.AddDays(1),false).Tokens==7000000017,"only missing profile dates use local tokens");
+        check(profile.Sum(day.AddHours(2),day.AddHours(3),true).Tokens==100,"hour reports local token count");
+        var iso=new ActivityPage(profile,2,new DateTime(2020,1,1));
+        check(iso.Cells.Length==53 && iso.Start==new DateTime(2019,12,30) && iso.End==new DateTime(2021,1,4),"53 weeks ISO year");
+        var sample=new UsageBook();
+        ActivityReader.Merge(sample,new List<ActivityReader.Span>(),new List<ActivityReader.Sample>{
+            new ActivityReader.Sample{At=noon-1000,Reset=noon/1000,Minutes=300,Used=92},
+            new ActivityReader.Sample{At=noon+1000,Reset=noon/1000+18000,Minutes=300,Used=3},
+            new ActivityReader.Sample{At=noon+2000,Reset=noon/1000+18000,Minutes=300,Used=7}
+        });
+        var five=sample.Sum(day,day.AddDays(1),false);
+        check(five.Reset==day.AddHours(12) && five.Five==7 && five.Week==null,"5 hour renewal is a separate series");
         for(int m=0;m<5;m++){
             var page=new ActivityPage(profile,m,day);
             check(page.Start<=day && page.End>day && page.Cells.Length<=page.Rows*page.Columns,"grid span");

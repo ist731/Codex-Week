@@ -109,7 +109,7 @@ namespace CodexWeek {
             try{
                 var book=await Task.Run(()=>Api.Profile(account));
                 if(job.IsCancellationRequested||closed)return;
-                if(nextActivity==DateTimeOffset.MinValue)panel.Activity.Data(book.DailyOnly(),"Читаем локальные счётчики…");
+                if(panel.Activity.Empty)panel.Activity.Data(book.DailyOnly(),"Читаем локальные счётчики…");
                 var home=Environment.GetEnvironmentVariable("CODEX_HOME");
                 if(string.IsNullOrWhiteSpace(home))home=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
                 await Task.Run(delegate{
@@ -294,6 +294,7 @@ namespace CodexWeek {
             }else{
                 panel.Data=fresh;panel.Updated=Now;
             }
+            if(activityOwner!=null && (panel.Data==null || panel.Data.Account!=activityOwner))ClearActivity();
             panel.Error=error;
             due=Now.AddSeconds(error.Length==0?Minutes*60:60);
             if(panel.Data!=null)due=panel.Data.NextCheck(due);

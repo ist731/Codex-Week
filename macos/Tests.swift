@@ -192,7 +192,7 @@ func runTests() throws {
         waitFor("open popover \(pass + 1)") { menu.pop.isShown }
         if pass == 0 {
             menu.content.view.window?.makeKey()
-            let date = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 9, minute: 55))!
+            let date = Calendar.current.startOfDay(for:Date()).addingTimeInterval(35700)
             var sample = s
             sample.checked = date
             sample.five = Window(remaining: 24, reset: date.addingTimeInterval(3780))
@@ -234,9 +234,17 @@ func runTests() throws {
                 let d = Clock.step(today,1,-i)
                 book.days[d] = 137200+Int64((i*7223987)%34440100)
                 var u = Usage()
-                u.calls = 35;u.local = book.days[d]!;u.week = Double((i+3)%6);u.millis = 4673486
+                let hour = i==0 ? Clock.calendar.component(.hour,from:Clock.local(Date())) : 11
+                u.calls = 24;u.local = book.days[d]!;u.week = Double((i+3)%6);u.millis = 2033486
+                u.five = Double(7+i%21)
+                if hour>0 {
+                    var earlier = Usage()
+                    earlier.local = u.local/3;u.local -= earlier.local
+                    earlier.millis = 2640000;earlier.calls = 11;earlier.five = 5
+                    book.hours[Clock.step(d,0,hour-1)] = earlier
+                }
                 if i==6 || i==13 { u.mark(d.addingTimeInterval(39600),false) }
-                book.hours[d] = u
+                book.hours[Clock.step(d,0,hour)] = u
             }
             menu.options.activity = true; menu.options.credits = true
             menu.activity.data(book,""); menu.paint()
@@ -251,7 +259,19 @@ func runTests() throws {
             let (low,high) = menu.activity.range(false)
             check(low == today && Clock.step(today,1,1)==high)
             check(ActivityPage.csv(book,low,high,0).components(separatedBy:"\r\n").count == 27)
+            let csv = ActivityPage.csv(book,low,high,1)
+            check(csv.components(separatedBy:"\r\n").count == 27 && csv.contains("Итого;;137200;137200"))
             try capture("Activity")
+            let view = menu.activity
+            let month = Clock.floor(today,3)
+            view.selecting = true; view.choose(0); view.navigate(-1); view.choose(10)
+            let (a,b) = view.range(false)
+            check(a == Clock.step(Clock.step(month,3,-1),1,10) && b == Clock.step(month,1,1))
+            view.hot = 4
+            check(view.range(true) == (a,b))
+            view.navigate(0);view.cumulative = true
+            check(view.range(false) == (month,high))
+            view.cumulative = false
             menu.options = Options();menu.paint()
         }
         click("settings"); validate()
@@ -340,5 +360,22 @@ func testActivity() throws {
     ])
     let all = u.sum(.distantPast,.distantFuture,false)
     precondition(all.account==7000000000 && all.millis==3500 && all.week==7 && all.five==nil && all.reset != nil)
+    let day = Date(timeIntervalSince1970:start)
+    var local = Usage()
+    local.calls = 1; local.local = 17
+    u.hours[day] = local
+    let prior = Clock.step(day,1,-1)
+    u.hours[prior] = local
+    precondition(u.sum(prior,Clock.step(day,1,1),false).tokens == 7000000017)
+    let iso = ActivityPage(u,2,Date(timeIntervalSince1970:1577836800))
+    precondition(iso.cells.count == 53)
+    var renew = UsageBook()
+    ActivityReader.merge(&renew,[],[
+        .init(at:start-1,reset:start,used:92,minutes:300),
+        .init(at:start+1,reset:start+18000,used:3,minutes:300),
+        .init(at:start+2,reset:start+18000,used:7,minutes:300)
+    ])
+    let five = renew.sum(.distantPast,.distantFuture,false)
+    precondition(five.reset != nil && five.five == 7 && five.week == nil)
     print("Activity counters, overlapping turns, reset, duplicates and account isolation passed")
 }

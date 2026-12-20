@@ -43,7 +43,8 @@ struct Usage {
     var five: Double?, week: Double?
     var reset: Date?
     var confirmed = false
-    var tokens: Int64? { account ?? (calls == 0 ? nil : local) }
+    var localOnly: Int64 = 0
+    var tokens: Int64? { account.map { $0 + localOnly } ?? (calls == 0 ? nil : local) }
     var duration: String {
         let t = millis / 1000
         return String(format: "%02lld:%02lld:%02lld", t/3600, t/60%60, t%60)
@@ -91,8 +92,12 @@ struct UsageBook {
         }
     }
     func sum(_ start: Date, _ end: Date, _ hourly: Bool) -> Usage {
+        if hourly && end.timeIntervalSince(start) == 3600 { return hours[start] ?? Usage() }
         var s = Usage()
-        for (t,u) in hours where t >= start && t < end { s.add(u) }
+        for (t,u) in hours where t >= start && t < end {
+            s.add(u)
+            if !hourly && days[Clock.floor(t,1)] == nil { s.localOnly += u.local }
+        }
         if !hourly {
             for (day,n) in days where day >= start && day < end { s.account = (s.account ?? 0) + n }
         }

@@ -11,14 +11,14 @@ namespace CodexWeek {
     // All intervals are half-open. Day keys follow the profile's calendar dates.
     internal sealed class Usage {
         internal long? Account;
-        internal long Local,Input,Cached,Output,Reasoning,Millis,Calls;
+        internal long Local,Input,Cached,Output,Reasoning,Millis,Calls,LocalOnly;
         internal double? Week,Five;
         internal DateTime? Reset;
         internal bool Confirmed;
         internal void Mark(DateTime time,bool exact){
             if(!Reset.HasValue || exact&&!Confirmed || Confirmed==exact && time<Reset){Reset=time;Confirmed=exact;}
         }
-        internal long? Tokens {get{return Account ?? (Calls==0?(long?)null:Local);}}
+        internal long? Tokens {get{return Account.HasValue?Account+LocalOnly:(Calls==0?(long?)null:Local);}}
         internal void Add(Usage u) {
             if(u.Account.HasValue)Account=(Account??0)+u.Account;
             Local+=u.Local;Input+=u.Input;Cached+=u.Cached;Output+=u.Output;Reasoning+=u.Reasoning;
@@ -61,15 +61,23 @@ namespace CodexWeek {
             return u;
         }
         internal Usage Sum(DateTime from,DateTime to,bool hourly){
+            if(hourly && to==from.AddHours(1)){
+                Usage cell;
+                return Hours.TryGetValue(from,out cell)?cell:new Usage();
+            }
             var stats=new Usage();
-            foreach(var pair in Hours)if(pair.Key>=from && pair.Key<to)stats.Add(pair.Value);
+            foreach(var pair in Hours)if(pair.Key>=from && pair.Key<to){
+                stats.Add(pair.Value);
+                // Fill only whole days missing from the profile. Never count either source twice.
+                if(!hourly && !Days.ContainsKey(pair.Key.Date))stats.LocalOnly+=pair.Value.Local;
+            }
             if(!hourly)foreach(var pair in Days)
                 if(pair.Key>=from && pair.Key<to)stats.Account=(stats.Account??0)+pair.Value;
             return stats;
         }
         internal void Profile(object result){
             var days=Limit.Get(result,"dailyUsageBuckets") as object[];
-            if(days==null)return;
+            if(days==null){Partial=true;return;}
             foreach(var d in days){
                 DateTime date;
                 double? n=Limit.Number(Limit.Get(d,"tokens"));

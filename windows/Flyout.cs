@@ -257,7 +257,7 @@ namespace CodexWeek {
         int ButtonHeight {get{return Options.Compact?27:34;}}
         int Gap {get{return Options.Compact?4:7;}}
         internal bool ShowActivity{get{return Options.Activity && Expanded && !Confirming && !Configuring;}}
-        int ContentBottom {get{return (Cards?73:Balance==null?48:11)+(Balance!=null?40:0);}}
+        int ContentBottom {get{return (Cards?73:Balance!=null || ShowActivity?11:35)+(Balance!=null?40:0);}}
         int RefreshTop {get{return (Expanded?ContentBottom+25:76+ExtraRows)+(Notice.Length>0?38:0)+(ShowActivity?Activity.PanelHeight:0);}}
         internal void LayoutAt(Rectangle anchor,Bar.Slot slot,bool light){
             SuspendLayout();
@@ -411,15 +411,15 @@ namespace CodexWeek {
             }else if(Balance!=null){
                 int top=hours!=null || week!=null?52+offset:8;
                 Line(g,"Кредиты · "+Balance,strong,ink,14,top,248,20);
-            }else if(week==null && hours==null){
+            }else if(week==null && hours==null && !ShowActivity){
                 Line(g,"Лимиты Codex",strong,ink,14,8,248,20);
-                Line(g,Busy?(Writing?"Идёт сброс лимитов…":"Получаем данные…"):Error,normal,detail,14,29,210,20);
+                if(!Expanded)Line(g,Busy?(Writing?"Идёт сброс лимитов…":"Получаем данные…"):Error,normal,detail,14,29,210,20);
             }
             offset=ExtraRows;
             bool any=hours!=null || week!=null || Balance!=null;
             string status=Busy?(Writing?"Сбрасываем…":Preparing?"Проверяем сбросы…":"Обновляем…"):
                 any && Error.Length>0?"Нет связи · данные на "+Updated.LocalDateTime.ToString("HH:mm"):
-                any?"Обновлено в "+Updated.LocalDateTime.ToString("HH:mm"):"";
+                Error.Length>0?(Expanded?Error:""):Data!=null?"Обновлено в "+Updated.LocalDateTime.ToString("HH:mm"):"";
             if(Expanded){
                 if(Notice.Length>0)Line(g,Notice,normal,ink,14,RefreshTop-64,246,36,true);
                 TextRenderer.DrawText(g,status,normal,new Rectangle(S(12),S(RefreshTop-25),S(250),S(21)),detail,

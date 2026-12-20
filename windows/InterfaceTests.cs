@@ -170,9 +170,9 @@ class InterfaceTests {
             fly.Options=Appearance.Decode(mask);
             fly.LayoutAt(anchor,slot,(mask&1)==1);
             if(fly.Options.Mask!=(mask&~8))throw new Exception("preference round trip");
-            foreach(Control b in fly.Controls)if(b.Visible){
-                if(!fly.ClientRectangle.Contains(b.Bounds))throw new Exception("clipped "+mask+" "+b.Text+" "+b.Bounds+" in "+fly.ClientRectangle);
-                foreach(Control other in fly.Controls)if(other.Visible && b!=other && b.Bounds.IntersectsWith(other.Bounds))
+            foreach(Control child in fly.Controls)if(child.Visible){
+                if(!fly.ClientRectangle.Contains(child.Bounds))throw new Exception("clipped "+mask+" "+child.Text+" "+child.Bounds+" in "+fly.ClientRectangle);
+                foreach(Control other in fly.Controls)if(other.Visible && child!=other && child.Bounds.IntersectsWith(other.Bounds))
                     throw new Exception("overlap");
             }
             using(var bitmap=Paint.Meter(scale,fly.Week==null?(int?)null:68,false,false,fly.Hours==null?(int?)null:8,fly.Balance))
@@ -184,22 +184,51 @@ class InterfaceTests {
         fly.LayoutAt(anchor,slot,false);
         var book=new UsageBook();
         var today=DateTime.Today;
+        fly.Data.FiveHour=new Limit(8,new DateTimeOffset(today.AddHours(14).AddMinutes(20)),fly.Updated);
+        fly.Data.Weekly=new Limit(68,new DateTimeOffset(today.AddDays(2).AddHours(3).AddMinutes(27)),fly.Updated);
         for(int i=0;i<106;i++){
             if(i!=0 && (i*73)%11<3)continue;
             var d=today.AddDays(-i);
             book.Days[d]=137200+(i*7223987L)%34440100;
-            var hour=book.Hour(d);
-            hour.Local=book.Days[d];hour.Calls=35;hour.Millis=4673486;
-            hour.Week=(i+3)%6;
+            var n=i==0?DateTime.Now.Hour:11;
+            var hour=book.Hour(d.AddHours(n));
+            hour.Local=book.Days[d];hour.Calls=24;hour.Millis=2033486;
+            hour.Week=(i+3)%6;hour.Five=7+i%21;
+            if(n>0){
+                var earlier=book.Hour(d.AddHours(n-1));
+                earlier.Local=hour.Local/3;hour.Local-=earlier.Local;
+                earlier.Millis=2640000;earlier.Calls=11;earlier.Five=5;
+            }
             if(i==6||i==13)hour.Mark(d.AddHours(11),false);
         }
         fly.Activity.Data(book,"");
         if(!fly.Activity.Visible || fly.Activity.Bottom>=fly.RefreshButton.Top)throw new Exception("activity layout");
         for(int m=0;m<5;m++){
             fly.Activity.SelectMode(m);
+            var cell=fly.Activity.Box(0);
+            if(cell.Width!=cell.Height || fly.Activity.Bottom>=fly.RefreshButton.Top)throw new Exception("grid geometry");
             if(m==1)fly.Activity.Choose(today.Day-1);
             if(scale==1.5f||scale==1f)Capture(fly,"Activity"+m+"-"+(int)(100*scale));
         }
+        var view=fly.Activity;
+        view.SelectMode(1);
+        view.ActivateItem(206);
+        view.Choose(0);
+        view.ActivateItem(203);
+        view.Choose(10);
+        DateTime a,b;
+        view.Range(false,out a,out b);
+        var start=new DateTime(today.Year,today.Month,1);
+        if(a!=start.AddMonths(-1).AddDays(10)||b!=start.AddDays(1))throw new Exception("backward range");
+        view.ActivateItem(206);view.ActivateItem(205);view.ActivateItem(202);
+        view.Choose(today.Day-1);view.Range(false,out a,out b);
+        if(a!=start || b!=today.AddDays(1))throw new Exception("cumulative range");
+        if(scale==1.5f)Capture(fly,"Cumulative");
+        view.ActivateItem(202);
+        view.SelectMode(0);
+        view.Range(false,out a,out b);
+        if(a.Date!=today || b!=a.AddHours(1))throw new Exception("current hour");
+        view.SelectMode(1);
         fly.SettingsChanged-=update;
         fly.Options=new Appearance();
         if(Appearance.Decode(99).Mask!=3)throw new Exception("invalid preference");

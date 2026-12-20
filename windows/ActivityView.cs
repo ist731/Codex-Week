@@ -50,17 +50,18 @@ namespace CodexWeek {
             return a.ToString("d MMM"+(a.Year==b.AddDays(-1).Year?"":" yy"),ru)+" – "+b.AddDays(-1).ToString("d MMM yyyy",ru);
         }
         internal static string Csv(UsageBook book,DateTime from,DateTime to,int mode){
-            var text=new StringBuilder("Начало;Конец (не включая);Токены аккаунта за дни;Токены локально;Вход;Из них из кеша;Выход;Из них рассуждения;События расхода;Активно (ч:мм:сс);Активно (мс);Лимит 5 ч (п.п., оценка);Лимит недели (п.п., оценка);Первый сброс;Источник отметки\r\n");
+            var text=new StringBuilder("Начало;Конец (не включая);Токены;Токены профиля за дни;Токены локально;Вход;Из них из кеша;Выход;Из них рассуждения;События расхода;Активно (ч:мм:сс);Активно (мс);Лимит 5 ч (п.п., оценка);Лимит недели (п.п., оценка);Отметка сброса;Источник отметки\r\n");
+            int detail=Step(from,mode,1)==to?new[]{0,0,1,1,3}[mode]:mode;
             for(var d=from;d<to;){
-                var end=Step(d,mode,1);if(end>to)end=to;
-                Row(text,d.ToString("yyyy-MM-dd HH:mm"),end.ToString("yyyy-MM-dd HH:mm"),book.Sum(d,end,mode==0));
+                var end=Step(d,detail,1);if(end>to)end=to;
+                Row(text,d.ToString("yyyy-MM-dd HH:mm"),end.ToString("yyyy-MM-dd HH:mm"),book.Sum(d,end,detail==0));
                 d=end;
             }
             Row(text,"Итого","",book.Sum(from,to,mode==0));
             return text.ToString();
         }
         static void Row(StringBuilder output,string from,string to,Usage s){
-            var fields=new List<string>{from,to,s.Account.ToString()};
+            var fields=new List<string>{from,to,s.Tokens.ToString(),s.Account.ToString()};
             foreach(long v in new[]{s.Local,s.Input,s.Cached,s.Output,s.Reasoning,s.Calls})
                 fields.Add(s.Calls>0?v.ToString():"");
             fields.Add(s.Millis>0?s.Time:"");fields.Add(s.Millis>0?s.Millis.ToString():"");
@@ -80,6 +81,7 @@ namespace CodexWeek {
         readonly ToolTip help=new ToolTip{InitialDelay=380,ReshowDelay=100,AutoPopDelay=10000,ShowAlways=true};
         ActivityPage page;
         UsageBook book=new UsageBook();
+        internal bool Empty{get{return book.Days.Count==0 && book.Hours.Count==0;}}
         int mode=1,hot=-1;
         DateTime anchor=DateTime.Today;
         DateTime? first,last;
@@ -150,7 +152,7 @@ namespace CodexWeek {
             Rebuild();
         }
         internal void Range(bool preview,out DateTime a,out DateTime b){
-            bool hover=preview&&hot>=0&&hot<page.Cells.Length;
+            bool hover=preview&&!last.HasValue&&hot>=0&&hot<page.Cells.Length;
             DateTime t=hover?page.Edges[hot]:(last??first??ActivityPage.Floor(DateTime.Now,mode));
             if(!first.HasValue&&!hover && (t>=page.End || t<page.Start))t=page.Edges[page.Cells.Length-1];
             a=t;b=ActivityPage.Step(t,mode,1);
@@ -159,7 +161,7 @@ namespace CodexWeek {
                 if(first.Value>t)b=ActivityPage.Step(first.Value,mode,1);
             }else if(cumulative)a=page.Start;
         }
-        RectangleF Box(int n){
+        internal RectangleF Box(int n){
             int offset=mode==1?((int)page.Start.DayOfWeek+6)%7:0;
             int col=(n+offset)%page.Columns,row=(n+offset)/page.Columns;
             float w=234f/page.Columns,side=Math.Min(w-2.6f,StepY-3);
@@ -176,7 +178,7 @@ namespace CodexWeek {
             return -1;
         }
         string CumulativeLabel(){
-            return "Итог "+(mode==0?"с 00:00":mode==1?"с 1 "+page.Start.ToString("d MMMM",Dates.Ru).Substring(2):
+            return "Итог "+(mode==0?"с 00:00":mode==1?"с "+page.Start.ToString("d MMMM",Dates.Ru):
                 mode==2?"с 1-й недели":mode==3?"с января":"с "+page.Start.Year+" г.");
         }
         protected override void OnMouseMove(MouseEventArgs e){
@@ -188,7 +190,7 @@ namespace CodexWeek {
                 var u=page.Cells[hit];
                 info=selecting?(first.HasValue&&!last.HasValue?"Выберите конец периода":"Выберите начало периода"):"Нажмите, чтобы закрепить значение";
                 if(u.Reset.HasValue)info+="\nСброс "+(u.Confirmed?"":"≈ ")+u.Reset.Value.ToString("d MMM HH:mm",Dates.Ru);
-                if(u.Account.HasValue)info+="\nТокены по данным профиля Codex";
+                if(u.Account.HasValue)info+=u.LocalOnly>0?"\nДни без данных профиля дополнены локально":"\nТокены по данным профиля Codex";
                 if(u.Calls>0)info+="\nНа этом устройстве: "+u.Local.ToString("N0",Dates.Ru)+" токенов";
                 if(u.Millis>0||u.Limits!="")info+="\nВремя и расход лимитов — по локальным замерам";
             }
@@ -196,10 +198,13 @@ namespace CodexWeek {
         }
         protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hot=-1;Invalidate();}
         protected override void OnMouseClick(MouseEventArgs e){
-            base.OnMouseClick(e);int hit=Hit(e.Location);
+            base.OnMouseClick(e);
+            if(e.Button==MouseButtons.Left)ActivateItem(Hit(e.Location));
+        }
+        internal void ActivateItem(int hit){
             if(hit<0)return;
             if(hit==201){Export();return;}
-            if(hit==202){cumulative=!cumulative;selecting=false;last=null;Invalidate();return;}
+            if(hit==202){cumulative=!cumulative;selecting=false;first=last??first;last=null;Invalidate();return;}
             if(hit==206){selecting=!selecting;first=last=null;cumulative=false;Invalidate();return;}
             if(hit>=210){SelectMode(hit-210);return;}
             if(hit==205||hit==203||hit==204){Navigate(hit==205?0:hit==203?-1:1);return;}
@@ -297,23 +302,34 @@ namespace CodexWeek {
             string labelRange=ActivityPage.Label(a,b,mode);
             int y=Foot;
             Block(g,new RectangleF(8,y,234,77),track,6);
-            if(selecting&&!first.HasValue && (hot<0||hot>=page.Cells.Length))labelRange="Выберите начало периода";
-            TextAt(g,labelRange,17,y+2,stat.Reset.HasValue?127:218,19,ink,true);
-            if(stat.Reset.HasValue){
-                Star(g,151,y+12,5);
-                TextAt(g,"Сброс "+(stat.Confirmed?"":"≈ ")+stat.Reset.Value.ToString("HH:mm"),159,y+2,79,20,muted,false,false,true);
-            }
-            TextAt(g,"Токены",17,y+21,103,15,muted);
-            TextAt(g,"В работе",134,y+21,97,15,muted);
-            string count=stat.Tokens.HasValue?stat.Tokens.Value.ToString("N0",Dates.Ru):status.Length>0?"Загрузка…":"Нет данных";
-            TextAt(g,count,17,y+35,114,19,ink,true);
-            TextAt(g,stat.Millis>0?stat.Time:status.Length>0?"Загрузка…":"Нет замеров",134,y+35,99,19,ink,true);
-            string note=stat.Limits!=""?stat.Limits:status!=""?status:book.Partial?"Данные неполные":"Нет замеров лимита";
-            TextAt(g,note,17,y+54,217,19,muted);
+            if(selecting&&!first.HasValue && (hot<0||hot>=page.Cells.Length)){
+                TextAt(g,"Выберите начало периода",17,y+6,218,21,ink,true);
+                TextAt(g,"Затем нажмите последнюю ячейку.",17,y+28,218,18,muted);
+                TextAt(g,"Можно листать календарь стрелками.",17,y+46,218,18,muted);
+            }else DrawStats(g,stat,a,b,labelRange,y);
             Toggle(g,10,y+88,cumulative);
             TextAt(g,CumulativeLabel(),37,y+81,115,26,ink);
             Block(g,new RectangleF(155,y+82,86,24),selecting?segment:track,5);
-            TextAt(g,selecting?(last.HasValue?"Снять выбор":first.HasValue?"До какой?":"С какой?"):"Интервал",155,y+82,86,24,selecting?accent:ink,false,true);
+            TextAt(g,selecting?(last.HasValue?"Снять выбор":"Отмена"):"Интервал",155,y+82,86,24,selecting?accent:ink,false,true);
+        }
+        void DrawStats(Graphics g,Usage stat,DateTime a,DateTime b,string labelRange,int y){
+            bool multi=b.AddTicks(-1).Date!=a.Date;
+            bool showReset=stat.Reset.HasValue && !(mode==0 && multi);
+            if(showReset && multi && (mode<3 || mode==3 && b!=a.AddMonths(1)))
+                labelRange=a.ToString("dd.MM.yy")+" – "+b.AddTicks(-1).ToString("dd.MM.yy");
+            if(showReset && mode==1 && !multi)labelRange=a.ToString("d MMMM yyyy",Dates.Ru);
+            TextAt(g,labelRange,17,y+2,showReset?127:218,19,ink,true);
+            if(showReset){
+                Star(g,151,y+12,5);
+                TextAt(g,"Сброс "+(stat.Confirmed?"":"≈ ")+stat.Reset.Value.ToString(multi?"dd.MM":"HH:mm"),159,y+2,79,20,muted,false,false,true);
+            }
+            TextAt(g,"Токены",17,y+21,103,15,muted);
+            TextAt(g,"В работе",134,y+21,97,15,muted);
+            string count=stat.Tokens.HasValue?stat.Tokens.Value.ToString("N0",Dates.Ru):status.EndsWith("…")?"Загрузка…":"Нет данных";
+            TextAt(g,count,17,y+35,114,19,ink,true);
+            TextAt(g,stat.Millis>0?stat.Time:status.EndsWith("…")?"Загрузка…":"Нет замеров",134,y+35,99,19,ink,true);
+            string note=stat.Limits!=""?stat.Limits:status!=""?status:book.Partial?"Данные неполные":"Нет замеров лимита";
+            TextAt(g,note,17,y+54,217,19,muted);
         }
     }
 }

@@ -47,9 +47,9 @@ struct ActivityPage {
         return Clock.date(start,fmt)+" – "+Clock.date(last,"d MMM yyyy")
     }
     static func csv(_ book: UsageBook, _ start: Date, _ end: Date, _ unit: Int) -> String {
-        var csv = "\u{feff}Начало;Конец (не включая);Токены аккаунта за дни;Токены локально;Вход;Из них из кеша;Выход;Из них рассуждения;События расхода;Активно (ч:мм:сс);Активно (мс);Лимит 5 ч (п.п., оценка);Лимит недели (п.п., оценка);Первый сброс;Источник отметки\r\n"
+        var csv = "\u{feff}Начало;Конец (не включая);Токены;Токены профиля за дни;Токены локально;Вход;Из них из кеша;Выход;Из них рассуждения;События расхода;Активно (ч:мм:сс);Активно (мс);Лимит 5 ч (п.п., оценка);Лимит недели (п.п., оценка);Отметка сброса;Источник отметки\r\n"
         func row(_ a: String, _ b: String, _ u: Usage) {
-            var fields = [a,b,u.account.map { String($0) } ?? ""]
+            var fields = [a,b,u.tokens.map { String($0) } ?? "",u.account.map { String($0) } ?? ""]
             for n in [u.local,u.input,u.cached,u.output,u.reasoning,Int64(u.calls)] { fields.append(u.calls>0 ? String(n) : "") }
             fields.append(u.millis>0 ? u.duration : "")
             fields.append(u.millis>0 ? String(u.millis) : "")
@@ -58,10 +58,15 @@ struct ActivityPage {
             fields.append(u.reset == nil ? "" : (u.confirmed ? "Codex Week" : "По замерам"))
             csv += fields.joined(separator:";") + "\r\n"
         }
+        let detail = Clock.step(start,unit,1) == end ? [0,0,1,1,3][unit] : unit
+        let dateFormat = DateFormatter()
+        dateFormat.locale = Locale(identifier:"en_US_POSIX")
+        dateFormat.timeZone = Clock.calendar.timeZone
+        dateFormat.dateFormat = "yyyy-MM-dd HH:mm"
         var a = start
         while a < end {
-            let b = min(end,Clock.step(a,unit,1))
-            row(Clock.date(a,"yyyy-MM-dd HH:mm"),Clock.date(b,"yyyy-MM-dd HH:mm"),book.sum(a,b,unit==0))
+            let b = min(end,Clock.step(a,detail,1))
+            row(dateFormat.string(from:a),dateFormat.string(from:b),book.sum(a,b,detail==0))
             a = b
         }
         row("Итого","",book.sum(start,end,unit==0))
@@ -179,7 +184,7 @@ final class ActivityView: Dashboard {
         hot = -1; needsDisplay = true
     }
     func range(_ preview: Bool) -> (Date,Date) {
-        let hover = preview && page.cells.indices.contains(hot)
+        let hover = preview && last == nil && page.cells.indices.contains(hot)
         var t = hover ? page.edges[hot] : last ?? first ?? Clock.floor(now,mode)
         if first == nil && !hover && (t >= page.edges.last! || t < page.edges[0]) { t = page.edges[page.cells.count-1] }
         if selecting, let first, last == nil || !hover { return (min(first,t),Clock.step(max(first,t),mode,1)) }
@@ -219,7 +224,7 @@ final class ActivityView: Dashboard {
             let s = page.cells[n]
             var hint = selecting ? "Укажите границы интервала" : "Нажмите, чтобы закрепить значение"
             if let date = s.reset { hint += "\nСброс "+(s.confirmed ? "" : "≈ ")+Clock.date(date,"d MMM HH:mm") }
-            if s.account != nil { hint += "\nТокены по данным профиля Codex" }
+            if s.account != nil { hint += s.localOnly>0 ? "\nДни без данных профиля дополнены локально" : "\nТокены по данным профиля Codex" }
             if s.calls > 0 { hint += "\nНа этом устройстве: \(s.local) токенов" }
             toolTip = hint+"\nВремя и расход лимитов — по локальным замерам"
         } else {
@@ -232,7 +237,7 @@ final class ActivityView: Dashboard {
         let key = hit(convert(event.locationInWindow,from:nil))
         switch key {
         case 201: exportCSV()
-        case 202: cumulative.toggle(); selecting = false; last = nil
+        case 202: cumulative.toggle(); selecting = false; first = last ?? first; last = nil
         case 203: navigate(-1)
         case 204: navigate(1)
         case 205: navigate(0)
@@ -336,26 +341,39 @@ final class ActivityView: Dashboard {
         let stats = book.sum(a,b,mode==0)
         let y = foot
         rect(NSRect(x:8,y:y,width:w-16,height:77),track,6)
-        let captionDate = selecting && first == nil && !page.cells.indices.contains(hot) ? "Выберите начало периода" : ActivityPage.label(a,b,mode)
-        label(captionDate,17,y+2,stats.reset == nil ? w-33 : w-125,19,ink,11.5,true)
-        if let date = stats.reset {
-            star(w-99,y+12)
-            label("Сброс "+(stats.confirmed ? "" : "≈ ")+Clock.date(date,"HH:mm"),w-91,y+2,79,20,muted,10)
-        }
-        let number = NumberFormatter()
-        number.locale = Locale(identifier:"ru_RU"); number.numberStyle = .decimal
-        let count = stats.tokens.flatMap { number.string(from:NSNumber(value:$0)) } ?? (status.isEmpty ? "Нет данных" : "Загрузка…")
-        label("Токены",17,y+21,115,15,muted)
-        label("В работе",w/2+6,y+21,109,15,muted)
-        label(count,17,y+35,w/2-13,19,ink,12,true)
-        label(stats.millis>0 ? stats.duration : (status.isEmpty ? "Нет замеров" : "Загрузка…"),w/2+6,y+35,w/2-20,19,ink,12,true)
-        label(!stats.limits.isEmpty ? stats.limits : !status.isEmpty ? status : book.partial ? "Данные неполные" : "Нет замеров лимита",17,y+54,w-33,19,muted)
+        if selecting && first == nil && !page.cells.indices.contains(hot) {
+            label("Выберите начало периода",17,y+6,w-33,21,ink,11.5,true)
+            label("Затем нажмите последнюю ячейку.",17,y+28,w-33,18,muted)
+            label("Можно листать календарь стрелками.",17,y+46,w-33,18,muted)
+        } else { drawStats(stats,a,b,y,w) }
         rect(NSRect(x:10,y:y+88,width:21,height:12),cumulative ? accent : .systemGray,6)
         NSColor.white.setFill()
         NSBezierPath(ovalIn:NSRect(x:cumulative ? 21 : 12,y:y+90,width:8,height:8)).fill()
         label(caption,37,y+81,w-143,26,ink)
         rect(NSRect(x:w-96,y:y+82,width:87,height:24),selecting ? .controlBackgroundColor : track,5)
-        let action = selecting ? (last != nil ? "Снять выбор" : first != nil ? "До какой?" : "С какой?") : "Интервал"
+        let action = selecting ? (last != nil ? "Снять выбор" : "Отмена") : "Интервал"
         label(action,w-96,y+82,87,24,selecting ? accent : ink,11,false,.center)
+    }
+    private func drawStats(_ stats: Usage,_ a: Date,_ b: Date,_ y: CGFloat,_ w: CGFloat) {
+        let multi = Clock.floor(a,1) != Clock.floor(b.addingTimeInterval(-1),1)
+        let showReset = stats.reset != nil && !(mode == 0 && multi)
+        var captionDate = ActivityPage.label(a,b,mode)
+        if showReset && multi && (mode < 3 || (mode == 3 && b != Clock.step(a,3,1))) {
+            captionDate = Clock.date(a,"dd.MM.yy")+" – "+Clock.date(b.addingTimeInterval(-1),"dd.MM.yy")
+        }
+        if showReset && mode == 1 && !multi { captionDate = Clock.date(a,"d MMMM yyyy") }
+        label(captionDate,17,y+2,showReset ? w-125 : w-33,19,ink,11.5,true)
+        if showReset, let date = stats.reset {
+            star(w-99,y+12)
+            label("Сброс "+(stats.confirmed ? "" : "≈ ")+Clock.date(date,multi ? "dd.MM" : "HH:mm"),w-91,y+2,79,20,muted,10)
+        }
+        let number = NumberFormatter()
+        number.locale = Locale(identifier:"ru_RU"); number.numberStyle = .decimal
+        let count = stats.tokens.flatMap { number.string(from:NSNumber(value:$0)) } ?? (status.hasSuffix("…") ? "Загрузка…" : "Нет данных")
+        label("Токены",17,y+21,115,15,muted)
+        label("В работе",w/2+6,y+21,109,15,muted)
+        label(count,17,y+35,w/2-13,19,ink,12,true)
+        label(stats.millis>0 ? stats.duration : (status.hasSuffix("…") ? "Загрузка…" : "Нет замеров"),w/2+6,y+35,w/2-20,19,ink,12,true)
+        label(!stats.limits.isEmpty ? stats.limits : !status.isEmpty ? status : book.partial ? "Данные неполные" : "Нет замеров лимита",17,y+54,w-33,19,muted)
     }
 }

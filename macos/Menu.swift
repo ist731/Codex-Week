@@ -317,6 +317,7 @@ final class Menu: NSObject, NSPopoverDelegate {
             row(toggleButton(key, text, options[keyPath: path]) { m in
                 m.options[keyPath: path].toggle()
                 if !m.testing { m.options.save() }
+                m.updateActivity(Date())
                 m.paint()
             }, h)
         }
@@ -368,7 +369,7 @@ final class Menu: NSObject, NSPopoverDelegate {
                 card.balance = amount
                 row(card,33)
             }
-            if rows.isEmpty { label("Codex Week",true) }
+            if rows.isEmpty && !options.activity { label("Codex Week",true) }
             if options.activity {
                 activity.reduce = 0
                 let screen = item.button?.window?.screen ?? NSScreen.main

@@ -75,8 +75,8 @@ private extension String {
 
 class Dashboard: NSView {
     override var isFlipped: Bool { true }
-    let card = NSColor.labelColor.withAlphaComponent(0.065)
-    let track = NSColor.labelColor.withAlphaComponent(0.075)
+    var card: NSColor { .labelColor.withAlphaComponent(0.065) }
+    var track: NSColor { .labelColor.withAlphaComponent(0.075) }
     let ink = NSColor.labelColor
     let muted = NSColor.secondaryLabelColor
     let accent = NSColor.controlAccentColor
@@ -121,6 +121,12 @@ final class LimitCard: Dashboard {
 }
 
 final class ActivityView: Dashboard {
+    private var dark: Bool { effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .darkAqua }
+    private func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> NSColor {
+        NSColor(srgbRed:r/255,green:g/255,blue:b/255,alpha:1)
+    }
+    override var card: NSColor { dark ? rgb(13,17,23) : .white }
+    override var track: NSColor { dark ? rgb(33,38,45) : rgb(234,238,242) }
     var book = UsageBook()
     var page = ActivityPage(UsageBook(),1,Clock.local(Date()))
     var status = "Загрузка…"
@@ -139,7 +145,7 @@ final class ActivityView: Dashboard {
     var pitch: CGFloat { [CGFloat(32),36,32,44][mode] + gutter - min(reduce,[CGFloat(4),8,4,4][mode]) }
     var leftEdge: CGFloat { (Self.cardWidth - pitch*CGFloat(page.columns) + gutter)/2 }
     var top: CGFloat { nav + button + (mode == 1 ? 32 : 12) }
-    var foot: CGFloat { top + CGFloat(page.rows)*pitch - gutter + 12 }
+    var foot: CGFloat { top + CGFloat(page.rows)*pitch - gutter + 36 }
     var summaryHeight: CGFloat { hasFiveHour ? 112 : 88 }
     var optionHeight: CGFloat { hasFiveHour ? 32 : 24 }
     var height: CGFloat { foot+52+summaryHeight }
@@ -350,20 +356,21 @@ final class ActivityView: Dashboard {
         let (lo,hi) = range(false)
         var peak = 1.0
         for cell in page.cells { peak = max(peak,Double(cell.tokens ?? 0)) }
-        func green(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> NSColor {
-            NSColor(srgbRed:r/255,green:g/255,blue:b/255,alpha:1)
+        let colors = [dark ? rgb(21,27,35) : rgb(239,242,245),rgb(3,58,22),rgb(25,108,46),rgb(46,160,67),rgb(86,211,100)]
+        let legend = foot-24, x = bounds.midX-38
+        label("Меньше",x-74,legend-4,64,20,muted,12,false,.right)
+        for i in colors.indices {
+            rect(NSRect(x:x+CGFloat(i)*16,y:legend,width:12,height:12),colors[i],3)
         }
-        let colors = [green(35,68,55),green(30,91,66),green(24,118,76),green(34,149,91),green(100,205,142)]
+        label("Больше",x+86,legend-4,64,20,muted,12)
         let today = now
         for i in page.cells.indices {
             let frame = box(i), cell = page.cells[i], edge = page.edges[i]
             let amount = Double(cell.tokens ?? 0)
             let future = edge>today
-            let index = min(4,Int(5*sqrt(amount/peak)))
-            let fill = colors[index]
-            if !future { rect(frame,amount<=0 ? track : fill,6) }
-            else if mode == 1 { rect(frame,ink.withAlphaComponent(0.08),6,outline:true) }
-            if hot==i || (edge>=lo && edge<hi) { rect(frame,ink,6,outline:true) }
+            let index = future || amount<=0 ? 0 : min(4,1+Int(4*amount/peak))
+            rect(frame,colors[index],4)
+            if hot==i || (edge>=lo && edge<hi) { rect(frame,ink,4,outline:true) }
             if mode == 1 {
                 if !future && cell.reset != nil {
                     NSGraphicsContext.saveGraphicsState()
@@ -379,7 +386,7 @@ final class ActivityView: Dashboard {
             var str = String(i+1)
             if mode==0 { str = String(format:"%02d",i) }
             if mode==3 { str = Clock.date(edge,"MMM").replacingOccurrences(of:".",with:"") }
-            let active: NSColor = index >= 3 ? green(8,29,18) : .white
+            let active: NSColor = index >= 3 ? rgb(8,29,18) : .white
             let color: NSColor = future ? .tertiaryLabelColor : amount>0 ? active : ink
             label(str,frame.minX,frame.minY,frame.width,frame.height,color,frame.width<23 ? 10 : 12,false,.center)
             if cell.reset != nil && !future { star(frame.maxX-1,frame.minY+1) }

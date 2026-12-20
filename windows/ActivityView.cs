@@ -112,7 +112,7 @@ namespace CodexWeek {
         float Pitch {get{return CellSize[mode]+Gutter-Math.Min(Reduce,mode==1?4:0);}}
         float LeftEdge {get{return (CardWidth-Pitch*page.Columns+Gutter)/2;}}
         int GridTop {get{return Nav+Button+(mode==1?32:12);}}
-        internal int Foot {get{return GridTop+page.Rows*(int)Pitch-Gutter+12;}}
+        internal int Foot {get{return GridTop+page.Rows*(int)Pitch-Gutter+36;}}
         internal int SummaryHeight {get{return HasFiveHour?112:88;}}
         int OptionHeight {get{return HasFiveHour?32:24;}}
         internal int PanelHeight {get{return Foot+Button+8+SummaryHeight+12+8;}}
@@ -127,9 +127,10 @@ namespace CodexWeek {
             if(size==scale && BackColor==back)return;
             scale=size;BackColor=back;ink=fg;muted=secondary;
             bool light=back.GetBrightness()>.5f;
-            card=light?Color.FromArgb(235,236,238):Color.FromArgb(57,57,59);
-            track=light?Color.FromArgb(216,218,222):Color.FromArgb(44,44,46);
-            segment=light?Color.White:Color.FromArgb(84,84,87);
+            card=light?Color.White:Color.FromArgb(13,17,23);
+            track=light?Color.FromArgb(234,238,242):Color.FromArgb(33,38,45);
+            segment=light?Color.White:Color.FromArgb(61,68,77);
+            if(!light){ink=Color.FromArgb(240,246,252);muted=Color.FromArgb(168,177,186);}
             accent=light?Color.FromArgb(0,93,176):Color.FromArgb(125,201,255);
             if(normal!=null){normal.Dispose();bold.Dispose();digit.Dispose();}
             normal=new Font("Segoe UI",12f*size,GraphicsUnit.Pixel);
@@ -338,23 +339,27 @@ namespace CodexWeek {
             DateTime a,b;Range(false,out a,out b);
             double peak=1;
             foreach(var c in page.Cells)peak=Math.Max(peak,c.Tokens??0);
-            var greens=new[]{Color.FromArgb(35,68,55),Color.FromArgb(30,91,66),Color.FromArgb(24,118,76),Color.FromArgb(34,149,91),Color.FromArgb(100,205,142)};
+            bool light=card.GetBrightness()>.5f;
+            var colors=new[]{light?Color.FromArgb(239,242,245):Color.FromArgb(21,27,35),
+                Color.FromArgb(3,58,22),Color.FromArgb(25,108,46),Color.FromArgb(46,160,67),Color.FromArgb(86,211,100)};
+            int legend=Foot-24;
+            TextAt(g,"Меньше",32,legend-4,64,20,muted,false,false,false,true);
+            for(int i=0;i<colors.Length;i++)Block(g,new RectangleF(106+i*16,legend,12,12),colors[i],3);
+            TextAt(g,"Больше",192,legend-4,64,20,muted);
             for(int i=0;i<page.Cells.Length;i++){
                 var cell=page.Cells[i];var r=Box(i);
                 bool future=page.Edges[i]>DateTime.Now;
                 double n=cell.Tokens??0;
                 bool selected=page.Edges[i]>=a && page.Edges[i]<b;
-                int index=Math.Min(4,(int)(5*Math.Sqrt(n/peak)));
-                var fill=n<=0?track:greens[index];
-                if(!future)Block(g,r,fill,6);
-                else if(mode==1)Block(g,r,Color.FromArgb(22,ink),6,true);
-                if(hot==i||selected)Block(g,r,ink,6,true);
+                int index=future||n<=0?0:Math.Min(4,1+(int)(4*n/peak));
+                Block(g,r,colors[index],4);
+                if(hot==i||selected)Block(g,r,ink,4,true);
                 if(mode==1){
                     if(!future && cell.Reset.HasValue)Star(g,r.Left+r.Width/2,r.Top+r.Height/2,8);
                     continue;
                 }
                 string label=mode==0?i.ToString("00"):mode==3?page.Edges[i].ToString("MMM",Dates.Ru).TrimEnd('.'):(i+1).ToString();
-                var faint=Color.FromArgb((muted.R+card.R)/2,(muted.G+card.G)/2,(muted.B+card.B)/2);
+                var faint=light?Color.FromArgb(133,143,153):Color.FromArgb(114,125,137);
                 TextAt(g,label,(int)Math.Round(r.Left),(int)Math.Round(r.Top),(int)Math.Round(r.Width),(int)Math.Round(r.Height),
                     future?faint:n<=0?muted:index>=3?Color.FromArgb(8,29,18):Color.White,false,true,r.Width<23);
                 if(cell.Reset.HasValue && !future)Star(g,r.Right-1,r.Top+1,5);

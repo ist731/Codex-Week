@@ -264,6 +264,15 @@ final class Menu: NSObject, NSPopoverDelegate {
         actions.removeAll()
         spinner?.stop()
         spinner = nil
+        let dark = content.view.effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .darkAqua
+        func color(_ hex: Int) -> NSColor {
+            NSColor(srgbRed:CGFloat((hex>>16)&255)/255,green:CGFloat((hex>>8)&255)/255,blue:CGFloat(hex&255)/255,alpha:1)
+        }
+        let ink = color(dark ? 0xf0f6fc : 0x1f2328)
+        let detail = color(dark ? 0x9198a1 : 0x59636e)
+        let edge = color(dark ? 0x3d444d : 0xd1d9e0)
+        content.view.wantsLayer = true
+        content.view.layer?.backgroundColor = color(dark ? 0x010409 : 0xf6f8fa).cgColor
         let width: CGFloat = options.activity && !settings && !confirming ? ActivityView.cardWidth : 278
         let h: CGFloat = options.compact ? 26 : 34, gap: CGFloat = options.compact ? 4 : 7
         var rows: [(NSView, CGFloat, CGFloat, CGFloat)] = []
@@ -275,7 +284,7 @@ final class Menu: NSObject, NSPopoverDelegate {
         func label(_ text: String, _ head: Bool = false) {
             let line = NSTextField(wrappingLabelWithString: text)
             line.font = .systemFont(ofSize: head ? 13 : 12, weight: head ? .semibold : .regular)
-            line.textColor = head ? .labelColor : .secondaryLabelColor
+            line.textColor = head ? ink : detail
             line.preferredMaxLayoutWidth = width
             row(line, max(17, ceil(line.fittingSize.height)), space: head ? 1 : 4)
         }
@@ -285,7 +294,10 @@ final class Menu: NSObject, NSPopoverDelegate {
             control.isBordered = false
             control.wantsLayer = true
             control.layer?.cornerRadius = 6
-            control.layer?.backgroundColor = NSColor.gray.withAlphaComponent(0.17).cgColor
+            control.layer?.backgroundColor = color(key=="accept" ? 0x1f6feb : (dark ? 0x21262d : 0xffffff)).cgColor
+            control.layer?.borderWidth = 1
+            control.layer?.borderColor = edge.cgColor
+            control.contentTintColor = key=="accept" ? .white : ink
             control.title = text
             control.font = .systemFont(ofSize: 13)
             control.setAccessibilityLabel(text)
@@ -373,15 +385,11 @@ final class Menu: NSObject, NSPopoverDelegate {
             if rows.isEmpty && !options.activity { label("Codex Week",true) }
             if options.activity {
                 activity.hasFiveHour = five != nil
-                activity.reduce = 0
-                let screen = item.button?.window?.screen ?? NSScreen.main
-                let maxHeight = (screen?.visibleFrame.height ?? 800)-35
-                while activity.reduce < 8 && y+activity.height+4*(h+gap)+52>maxHeight { activity.reduce += 4 }
                 row(activity,activity.height)
             }
             if !notice.isEmpty { label(notice) }
             let status = NSTextField(labelWithString:"")
-            status.alignment = .center; status.font = .systemFont(ofSize:12); status.textColor = .secondaryLabelColor
+            status.alignment = .center; status.font = .systemFont(ofSize:12); status.textColor = detail
             if busy { status.stringValue = writing ? "Сбрасываем…" : "Обновляем…" }
             else if !error.isEmpty { status.stringValue = error }
             else if let data { fmt.dateFormat = "HH:mm"; status.stringValue = "Обновлено в "+fmt.string(from:data.checked) }

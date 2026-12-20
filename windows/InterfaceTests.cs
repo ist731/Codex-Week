@@ -209,14 +209,13 @@ class InterfaceTests {
                 fly.Activity.Hit(new Point(tab.Left,tab.Top+1))!=210+m ||
                 fly.Activity.Hit(new Point(tab.Right-1,tab.Bottom-1))!=210+m)throw new Exception("tab bounds");
             fly.Activity.ActivateItem(210+m);
-            int n0=m==1?7-((int)new DateTime(today.Year,today.Month,1).DayOfWeek+6)%7:0;
+            int n0=m==1?7:0;
             var cell=fly.Activity.Box(n0);
-            int columns=new[]{8,7,8,6}[m];
-            var across=fly.Activity.Box(n0+1);var down=fly.Activity.Box(n0+columns);
-            if(across.Left-cell.Right!=4 || down.Top-cell.Bottom!=4 || cell.Width%4!=0)
+            int columns=new[]{12,7,13,12}[m];
+            var across=fly.Activity.Box(n0+(m==1?7:1));var down=fly.Activity.Box(n0+(m==1?1:columns));
+            if(across.Left-cell.Right!=4 || (m!=3 && down.Top-cell.Bottom!=4) || cell.Width!=12)
                 throw new Exception("inconsistent gutters");
             if(cell.Width!=cell.Height || fly.Activity.Bottom>=fly.RefreshButton.Top)throw new Exception("grid geometry");
-            if(m==1)fly.Activity.Choose(today.Day-1);
             if(scale==1.5f||scale==1f)Capture(fly,"Activity"+m+"-"+(int)(100*scale));
         }
         var view=fly.Activity;
@@ -238,10 +237,10 @@ class InterfaceTests {
         view.Choose(10);
         DateTime a,b;
         view.Range(false,out a,out b);
-        var start=new DateTime(today.Year,today.Month,1);
-        if(a!=start.AddMonths(-1).AddDays(10)||b!=start.AddDays(1))throw new Exception("backward range");
+        var start=new DateTime(today.Year,today.Month,1).AddMonths(-2);
+        if(a!=start.AddMonths(-3).AddDays(10)||b!=start.AddDays(1))throw new Exception("backward range");
         view.ActivateItem(205);view.ActivateItem(207);view.ActivateItem(202);
-        view.Choose(today.Day-1);view.Range(false,out a,out b);
+        view.Choose((today-start).Days);view.Range(false,out a,out b);
         if(a!=start || b!=today.AddDays(1))throw new Exception("cumulative range");
         if(scale==1.5f)Capture(fly,"Cumulative");
         view.ActivateItem(207);view.ActivateItem(208);

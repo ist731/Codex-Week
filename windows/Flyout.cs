@@ -120,11 +120,12 @@ namespace CodexWeek {
             g.SmoothingMode=SmoothingMode.AntiAlias;
             bool hot=Enabled&&(over||Focused&&ShowFocusCues);
             Color bg=hot?Highlight:Fill;
-            Color fg=Enabled?Ink:Color.FromArgb(139,139,139);
-            if(Enabled && Primary){bg=hot?Color.FromArgb(191,224,255):Color.FromArgb(149,207,255);fg=Color.FromArgb(14,32,49);}
+            Color fg=Enabled?Ink:Color.FromArgb(125,133,144);
+            if(Enabled && Primary){bg=hot?Color.FromArgb(25,92,196):Color.FromArgb(31,111,235);fg=Color.White;}
             using(var path=CodexWeek.Paint.Round(0,0,Width-1,Height-1,6*ScaleFactor))
             using(var brush=new SolidBrush(bg)){
                 g.FillPath(brush,path);
+                if(!Primary)using(var pen=new Pen(BackColor.GetBrightness()<.5?Color.FromArgb(61,68,77):Color.FromArgb(209,217,224)))g.DrawPath(pen,path);
                 if(down) using(var dim=new SolidBrush(Color.FromArgb(32,0,0,0)))g.FillPath(dim,path);
             }
             var flags=TextFormatFlags.NoPadding|TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine;
@@ -157,8 +158,8 @@ namespace CodexWeek {
             bool dark=BackColor.GetBrightness()<0.5f;
             int h=CodexWeek.Paint.Px(13,ScaleFactor);
             float y=(Height-h)/2f;
-            Color accent=dark?Color.FromArgb(132,203,255):Color.FromArgb(0,102,180);
-            Color muted=dark?Color.FromArgb(190,190,190):Color.FromArgb(105,105,105);
+            Color accent=Color.FromArgb(31,111,235);
+            Color muted=dark?Color.FromArgb(145,152,161):Color.FromArgb(89,99,110);
             using(var track=CodexWeek.Paint.Round(x,y,w,h,h/2f)){
                 if(on){
                     using(var b=new SolidBrush(accent))g.FillPath(b,track);
@@ -167,7 +168,7 @@ namespace CodexWeek {
                 }
             }
             float pad=2.3f*ScaleFactor;
-            using(var b=new SolidBrush(on?(dark?Color.FromArgb(28,38,46):Color.White):muted))
+            using(var b=new SolidBrush(on?Color.White:muted))
                 g.FillEllipse(b,x+(on?w-h:0)+pad,y+pad,h-2*pad,h-2*pad);
         }
     }
@@ -263,20 +264,18 @@ namespace CodexWeek {
         internal void LayoutAt(Rectangle anchor,Bar.Slot slot,bool light){
             SuspendLayout();
             Activity.HasFiveHour=Hours!=null;
-            Activity.Reduce=0;
             float scale=slot.Scale;
             if(ShowActivity){
                 float room=(Screen.FromHandle(slot.Hwnd).Bounds.Height-slot.Taskbar.Height-12*scale)/scale;
-                if(RefreshTop+4*ButtonHeight+3*Gap+12>room)Activity.Reduce=4;
                 scale=Math.Min(scale,Math.Max(0.65f,room*scale/(RefreshTop+4*ButtonHeight+3*Gap+12)));
             }
             bool rescale=factor!=scale || isLight!=light;
             if(rescale){
                 factor=scale; isLight=light;
-                BackColor=light?Color.FromArgb(250,250,250):Color.FromArgb(44,44,44);
-                ink=light?Color.FromArgb(22,22,22):Color.FromArgb(249,249,249);
-                edge=light?Color.FromArgb(204,204,204):Color.FromArgb(72,72,72);
-                detail=light?Color.FromArgb(81,81,81):Color.FromArgb(202,202,202);
+                BackColor=light?Color.FromArgb(246,248,250):Color.FromArgb(1,4,9);
+                ink=light?Color.FromArgb(31,35,40):Color.FromArgb(240,246,252);
+                edge=light?Color.FromArgb(209,217,224):Color.FromArgb(61,68,77);
+                detail=light?Color.FromArgb(89,99,110):Color.FromArgb(145,152,161);
                 var old=new[]{normal,strong,body};
                 normal=new Font("Segoe UI",S(11.6),GraphicsUnit.Pixel);
                 strong=new Font("Segoe UI Semibold",S(12.4),GraphicsUnit.Pixel);
@@ -285,8 +284,8 @@ namespace CodexWeek {
                     var b=control as ActionButton;
                     if(b==null)continue;
                     b.ScaleFactor=factor; b.BackColor=BackColor;b.Font=body;b.Ink=ink;
-                    b.Fill=light?Color.FromArgb(232,232,232):Color.FromArgb(63,63,63);
-                    b.Highlight=light?Color.FromArgb(220,220,220):Color.FromArgb(78,78,78);
+                    b.Fill=light?Color.White:Color.FromArgb(33,38,45);
+                    b.Highlight=light?Color.FromArgb(234,238,242):Color.FromArgb(48,54,61);
                 }
                 foreach(Font f in old) if(f!=null) f.Dispose();
             }
@@ -353,15 +352,15 @@ namespace CodexWeek {
             TextRenderer.DrawText(g,value,f,new Rectangle(S(x),S(y),S(width),S(h)),color,flags);
         }
         void Card(Graphics g,Limit value,string title,int x,int w){
-            var bg=isLight?Color.FromArgb(235,236,238):Color.FromArgb(57,57,59);
-            var accent=value.Remaining<=20?(isLight?Color.FromArgb(190,36,32):Color.FromArgb(255,112,106)):
-                title=="Неделя"?ink:(isLight?Color.FromArgb(0,104,197):Color.FromArgb(119,194,255));
+            var bg=isLight?Color.White:Color.FromArgb(13,17,23);
+            var accent=value.Remaining<=20?(isLight?Color.FromArgb(207,34,46):Color.FromArgb(248,81,73)):
+                title=="Неделя"?ink:(isLight?Color.FromArgb(9,105,218):Color.FromArgb(68,147,248));
             using(var p=CodexWeek.Paint.Round(S(x),S(12),S(w),S(68),S(8)))
-            using(var b=new SolidBrush(bg))g.FillPath(b,p);
+            using(var b=new SolidBrush(bg))using(var border=new Pen(edge)){g.FillPath(b,p);g.DrawPath(border,p);}
             Line(g,title,strong,ink,x+12,20,w-56,16);
             TextRenderer.DrawText(g,value.Remaining+"%",strong,new Rectangle(S(x+w-52),S(20),S(40),S(16)),accent,TextFormatFlags.NoPadding|TextFormatFlags.Right|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
             using(var p=CodexWeek.Paint.Round(S(x+12),S(44),S(w-24),S(4),S(2)))
-            using(var b=new SolidBrush(isLight?Color.FromArgb(206,210,215):Color.FromArgb(83,83,86)))g.FillPath(b,p);
+            using(var b=new SolidBrush(edge))g.FillPath(b,p);
             if(value.Remaining>0)using(var p=CodexWeek.Paint.Round(S(x+12),S(44),S(Math.Max(4,(w-24)*value.Remaining/100.0)),S(4),S(2)))
             using(var b=new SolidBrush(accent))g.FillPath(b,p);
             if(value.Reset.HasValue)Line(g,value.Reset.Value.LocalDateTime.ToString("d MMM · HH:mm",Dates.Ru),normal,detail,x+12,56,w-24,16);
@@ -407,7 +406,8 @@ namespace CodexWeek {
             if(Balance!=null && Expanded){
                 int top=Cards?88:12;
                 using(var p=CodexWeek.Paint.Round(S(12),S(top),S(ContentWidth),S(36),S(8)))
-                using(var fill=new SolidBrush(isLight?Color.FromArgb(235,236,238):Color.FromArgb(57,57,59))) g.FillPath(fill,p);
+                using(var fill=new SolidBrush(isLight?Color.White:Color.FromArgb(13,17,23)))
+                using(var border=new Pen(edge)){g.FillPath(fill,p);g.DrawPath(border,p);}
                 Line(g,"Кредиты",strong,ink,24,top+8,92,20);
                 TextRenderer.DrawText(g,Balance,strong,new Rectangle(S(104),S(top+8),S(ContentWidth-104),S(20)),ink,
                     TextFormatFlags.NoPadding|TextFormatFlags.VerticalCenter|TextFormatFlags.Right|TextFormatFlags.SingleLine);

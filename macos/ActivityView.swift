@@ -14,16 +14,16 @@ struct ActivityPage {
         switch unit {
         case 0: start = Clock.floor(focus,1); count = 24
         case 1:
-            start = Clock.floor(focus,3)
-            count = cal.range(of: .day, in: .month, for: start)!.count
+            start = Clock.step(Clock.floor(focus,3),3,-2)
+            count = Int(Clock.step(start,3,3).timeIntervalSince(start)/86400)
         case 2:
             start = Clock.floor(jan4,2)
             count = Int(Clock.floor(Clock.step(jan4,4,1),2).timeIntervalSince(start)/604800)
         default: start = year; count = 12
         }
-        columns = [8,7,8,6][unit]
         offset = unit == 1 ? (cal.component(.weekday,from:start)+5)%7 : 0
-        rows = (count+offset+columns-1)/columns
+        columns = unit == 1 ? (count+offset+6)/7 : [12,14,13,12][unit]
+        rows = unit == 1 ? 7 : (count+columns-1)/columns
         let dates = (0...count).map { Clock.step(start,unit,$0) }
         edges = dates
         cells = (0..<count).map { book.sum(dates[$0],dates[$0+1],unit==0) }
@@ -75,14 +75,23 @@ private extension String {
 
 class Dashboard: NSView {
     override var isFlipped: Bool { true }
-    var card: NSColor { .labelColor.withAlphaComponent(0.065) }
-    var track: NSColor { .labelColor.withAlphaComponent(0.075) }
-    let ink = NSColor.labelColor
-    let muted = NSColor.secondaryLabelColor
-    let accent = NSColor.controlAccentColor
+    var dark: Bool { effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .darkAqua }
+    func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> NSColor {
+        NSColor(srgbRed:r/255,green:g/255,blue:b/255,alpha:1)
+    }
+    var card: NSColor { dark ? rgb(13,17,23) : .white }
+    var track: NSColor { dark ? rgb(33,38,45) : rgb(234,238,242) }
+    var edge: NSColor { dark ? rgb(61,68,77) : rgb(209,217,224) }
+    var ink: NSColor { dark ? rgb(240,246,252) : rgb(31,35,40) }
+    var muted: NSColor { dark ? rgb(145,152,161) : rgb(89,99,110) }
+    var accent: NSColor { dark ? rgb(68,147,248) : rgb(9,105,218) }
+    func surface(){
+        rect(bounds,card,8)
+        rect(bounds.insetBy(dx:0.5,dy:0.5),edge,8,outline:true)
+    }
     func rect(_ frame: NSRect, _ color: NSColor, _ radius: CGFloat, outline: Bool = false) {
         let p = NSBezierPath(roundedRect:frame,xRadius:radius,yRadius:radius)
-        if outline { color.setStroke(); p.lineWidth = 1.5; p.stroke() }
+        if outline { color.setStroke(); p.lineWidth = 1; p.stroke() }
         else { color.setFill(); p.fill() }
     }
     func label(_ text: String, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat,
@@ -102,13 +111,13 @@ final class LimitCard: Dashboard {
     var name = ""
     var balance: String?
     override func draw(_ dirtyRect: NSRect) {
-        rect(bounds,card,8)
+        surface()
         let w = bounds.width
         if let balance {
             label("Кредиты",12,0,w/2,36,ink,12,true)
             label(balance,92,0,w-104,36,ink,12,true,.right)
         } else if let value = windowValue {
-            let color: NSColor = value.remaining <= 20 ? .systemRed : (name == "Неделя" ? ink : accent)
+            let color: NSColor = value.remaining <= 20 ? (dark ? rgb(248,81,73) : .systemRed) : (name == "Неделя" ? ink : accent)
             label(name,12,8,w-56,16,ink,12,true)
             label("\(value.remaining)%",w-56,8,44,16,color,12,true,.right)
             rect(NSRect(x:12,y:32,width:w-24,height:4),track,2)
@@ -121,12 +130,6 @@ final class LimitCard: Dashboard {
 }
 
 final class ActivityView: Dashboard {
-    private var dark: Bool { effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .darkAqua }
-    private func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> NSColor {
-        NSColor(srgbRed:r/255,green:g/255,blue:b/255,alpha:1)
-    }
-    override var card: NSColor { dark ? rgb(13,17,23) : .white }
-    override var track: NSColor { dark ? rgb(33,38,45) : rgb(234,238,242) }
     var book = UsageBook()
     var page = ActivityPage(UsageBook(),1,Clock.local(Date()))
     var status = "Загрузка…"
@@ -136,15 +139,17 @@ final class ActivityView: Dashboard {
     var first: Date?, last: Date?
     var cumulative = false, selecting = false, saving = false
     var resize: (() -> Void)?
-    var reduce: CGFloat = 0
     var menuOpen = false
     static let cardWidth: CGFloat = 312
     var hasFiveHour = false
     let inset: CGFloat = 12, button: CGFloat = 32, nav: CGFloat = 84, gutter: CGFloat = 4
     var inner: CGFloat { Self.cardWidth - 2*inset }
-    var pitch: CGFloat { [CGFloat(32),36,32,44][mode] + gutter - min(reduce,[CGFloat(4),8,4,4][mode]) }
-    var leftEdge: CGFloat { (Self.cardWidth - pitch*CGFloat(page.columns) + gutter)/2 }
-    var top: CGFloat { nav + button + (mode == 1 ? 32 : 12) }
+    let pitch: CGFloat = 16
+    var leftEdge: CGFloat {
+        let legend: CGFloat = mode == 3 ? 0 : (mode == 1 ? 32 : 48)
+        return (Self.cardWidth - pitch*CGFloat(page.columns) + gutter + legend)/2
+    }
+    var top: CGFloat { nav + button + (mode == 1 || mode == 3 ? 32 : 16) }
     var foot: CGFloat { top + CGFloat(page.rows)*pitch - gutter + 36 }
     var summaryHeight: CGFloat { hasFiveHour ? 112 : 88 }
     var optionHeight: CGFloat { hasFiveHour ? 32 : 24 }
@@ -195,7 +200,7 @@ final class ActivityView: Dashboard {
             if mode == 2 { focus = Clock.step(Clock.floor(focus,2),1,3) }
         } else {
             if (n>0 && page.edges.last!>now) || (n<0 && Clock.calendar.component(.year,from:page.edges[0])<2001) { return }
-            focus = Clock.step(focus,[1,3,4,4][mode],n)
+            focus = Clock.step(focus,[1,3,4,4][mode],mode == 1 ? 3*n : n)
             if !selecting || last != nil { first = nil; last = nil; selecting = false }
         }
         rebuild()
@@ -217,7 +222,9 @@ final class ActivityView: Dashboard {
     func box(_ index: Int) -> NSRect {
         let n = index+page.offset
         let side = pitch-gutter
-        return NSRect(x:leftEdge+CGFloat(n%page.columns)*pitch,y:top+CGFloat(n/page.columns)*pitch,width:side,height:side)
+        let col = mode == 1 ? n/7 : n%page.columns
+        let row = mode == 1 ? n%7 : n/page.columns
+        return NSRect(x:leftEdge+CGFloat(col)*pitch,y:top+CGFloat(row)*pitch,width:side,height:side)
     }
     func hit(_ p: NSPoint) -> Int {
         let x = p.x-inset
@@ -246,7 +253,7 @@ final class ActivityView: Dashboard {
         if page.cells.indices.contains(n) {
             let s = page.cells[n]
             var hint = selecting && last == nil ? "Укажите границы интервала" : "Нажмите, чтобы закрепить значение"
-            if mode == 1 { hint = Clock.date(page.edges[n],"d MMMM yyyy")+"\n"+hint }
+            hint = ActivityPage.label(page.edges[n],page.edges[n+1],mode)+"\n"+hint
             if let date = s.reset { hint += "\nСброс "+(s.confirmed ? "" : "≈ ")+Clock.date(date,"d MMM HH:mm") }
             if s.account != nil { hint += s.localOnly>0 ? "\nДни без данных профиля дополнены локально" : "\nТокены по данным профиля Codex" }
             if s.calls > 0 { hint += "\nНа этом устройстве: \(s.local) токенов" }
@@ -323,34 +330,55 @@ final class ActivityView: Dashboard {
     }
     override func draw(_ dirtyRect: NSRect) {
         let w = bounds.width
-        rect(bounds,card,10)
+        surface()
         label("Активность токенов",12,8,inner-32,24,ink,13,true)
         download(w-36)
         rect(NSRect(x:inset,y:40,width:inner,height:36),track,8)
         for i in labels.indices {
             let frame = tabs[i]
             if i==mode || hot==210+i {
-                rect(frame,i==mode ? .controlBackgroundColor : card,6)
+                rect(frame,i==mode ? rgb(31,111,235) : edge,6)
             }
-            label(labels[i],frame.minX,frame.minY,frame.width,frame.height,i==mode ? ink : muted,12,false,.center)
+            label(labels[i],frame.minX,frame.minY,frame.width,frame.height,i==mode ? .white : ink,12,false,.center)
         }
         let title: String
         switch mode {
         case 0: title = Clock.date(focus,"d MMMM yyyy")
-        case 1: title = Clock.date(focus,"LLLL yyyy").capitalized
+        case 1:
+            let same = Clock.floor(page.edges[0],4) == Clock.floor(focus,4)
+            let start = Clock.date(page.edges[0],same ? "MMM" : "MMM yy")
+            title = (start+" – "+Clock.date(focus,"MMM yyyy")).capitalized
         default: title = Clock.date(focus,"yyyy")
         }
         arrow(12,-1,Clock.calendar.component(.year,from:page.edges[0])>2000)
         arrow(w-44,1,page.edges.last!<=now)
         rect(NSRect(x:52,y:nav,width:w-104,height:button),hot == 205 ? .controlBackgroundColor : track,7)
         label(title,52,nav,w-104,button,ink,12,true,.center)
-        if mode == 1 {
-            for (i,s) in ["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].enumerated() {
-                label(s,leftEdge+CGFloat(i)*pitch,120,pitch-gutter,24,muted,11,false,.center)
-            }
-        }
+        drawAxes()
         drawGrid()
         drawStats(w)
+    }
+    private func drawAxes() {
+        if mode == 1 {
+            for (i,s) in ["Пн","Ср","Пт","Вс"].enumerated() {
+                label(s,leftEdge-32,top-4+CGFloat(i)*32,24,20,muted,12,false,.center)
+            }
+        }
+        if mode == 1 || mode == 3 {
+            for i in page.cells.indices {
+                let show = mode == 1 ? Clock.calendar.component(.day,from:page.edges[i])==1 : i%3==0
+                if !show { continue }
+                let s = Clock.date(page.edges[i],"MMM").replacingOccurrences(of:".",with:"")
+                label(s,box(i).minX,top-24,44,20,muted,12)
+            }
+        } else {
+            for i in 0..<page.rows {
+                let start = i*page.columns+(mode==2 ? 1 : 0)
+                let end = min(start+page.columns-1,page.cells.count+(mode==2 ? 0 : -1))
+                let s = String(format:"%02d",start) + (start==end ? "" : String(format:"–%02d",end))
+                label(s,leftEdge-48,top-4+CGFloat(i)*pitch,40,20,muted,11,false,.right)
+            }
+        }
     }
     private func drawGrid() {
         let (lo,hi) = range(false)
@@ -369,27 +397,9 @@ final class ActivityView: Dashboard {
             let amount = Double(cell.tokens ?? 0)
             let future = edge>today
             let index = future || amount<=0 ? 0 : min(4,1+Int(4*amount/peak))
-            rect(frame,colors[index],4)
-            if hot==i || (edge>=lo && edge<hi) { rect(frame,ink,4,outline:true) }
-            if mode == 1 {
-                if !future && cell.reset != nil {
-                    NSGraphicsContext.saveGraphicsState()
-                    let transform = NSAffineTransform()
-                    transform.translateX(by:frame.midX,yBy:frame.midY)
-                    transform.scale(by:1.6)
-                    transform.concat()
-                    star(0,0)
-                    NSGraphicsContext.restoreGraphicsState()
-                }
-                continue
-            }
-            var str = String(i+1)
-            if mode==0 { str = String(format:"%02d",i) }
-            if mode==3 { str = Clock.date(edge,"MMM").replacingOccurrences(of:".",with:"") }
-            let active: NSColor = index >= 3 ? rgb(8,29,18) : .white
-            let color: NSColor = future ? .tertiaryLabelColor : amount>0 ? active : ink
-            label(str,frame.minX,frame.minY,frame.width,frame.height,color,frame.width<23 ? 10 : 12,false,.center)
-            if cell.reset != nil && !future { star(frame.maxX-1,frame.minY+1) }
+            rect(frame,colors[index],2)
+            if hot==i || (edge>=lo && edge<hi) { rect(frame,ink,2,outline:true) }
+            if cell.reset != nil && !future { star(frame.midX,frame.midY) }
         }
     }
     private func drawStats(_ w: CGFloat) {

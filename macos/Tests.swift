@@ -256,11 +256,11 @@ func runTests() throws {
                 menu.activity.activateItem(210+mode)
                 validate()
                 let columns = menu.activity.page.columns
-                let i0 = mode == 1 ? 7-menu.activity.page.offset : 0
+                let i0 = mode == 1 ? 7 : 0
                 let r0 = menu.activity.box(i0)
-                let dx = menu.activity.box(i0+1).minX - r0.maxX
-                let dy = menu.activity.box(i0+columns).minY - r0.maxY
-                check(dx == 4 && dy == 4 && r0.width.truncatingRemainder(dividingBy:4) == 0)
+                let dx = menu.activity.box(i0+(mode == 1 ? 7 : 1)).minX - r0.maxX
+                let dy = menu.activity.box(i0+(mode == 1 ? 1 : columns)).minY - r0.maxY
+                check(dx == 4 && (mode == 3 || dy == 4) && r0.width == 12)
                 check(menu.activity.hit(NSPoint(x:288,y:20)) == 201)
                 check(menu.activity.hit(NSPoint(x:27,y:113)) == 203)
                 check(menu.activity.hit(NSPoint(x:132,y:menu.activity.foot+17)) == 207)
@@ -276,6 +276,11 @@ func runTests() throws {
             let csv = ActivityPage.csv(book,low,high,1)
             check(csv.components(separatedBy:"\r\n").count == 27 && csv.contains("Итого;;137200;137200"))
             try capture("Activity")
+            menu.content.view.appearance = NSAppearance(named:.darkAqua)
+            menu.paint()
+            try capture("Dark")
+            menu.content.view.appearance = nil
+            menu.paint()
             let view = menu.activity
             var measured = Usage()
             check(!view.showFive(measured))
@@ -290,12 +295,12 @@ func runTests() throws {
             view.activateItem(208)
             try capture("WeeklyOnly")
             menu.data = sample; menu.paint()
-            let month = Clock.floor(today,3)
+            let month = Clock.step(Clock.floor(today,3),3,-2)
             view.activateItem(207)
             check(view.menuOpen && view.hit(NSPoint(x:120,y:view.foot+139)) == 206)
             view.activateItem(206); view.choose(0); view.navigate(-1); view.choose(10)
             let (a,b) = view.range(false)
-            check(a == Clock.step(Clock.step(month,3,-1),1,10) && b == Clock.step(month,1,1))
+            check(a == Clock.step(Clock.step(month,3,-3),1,10) && b == Clock.step(month,1,1))
             view.hot = 4
             check(view.range(true) == (a,b))
             view.navigate(0);view.activateItem(207);view.activateItem(202)
@@ -318,9 +323,6 @@ func runTests() throws {
             print("Capture: active app \(NSApp.isActive), key window \(view.window?.isKeyWindow == true), accent \(NSColor.controlAccentColor)")
         }
         view.wantsLayer = true
-        view.effectiveAppearance.performAsCurrentDrawingAppearance {
-            view.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
-        }
         view.layoutSubtreeIfNeeded()
         guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { fatalError("Missing surface") }
         view.cacheDisplay(in: view.bounds, to: bitmap)

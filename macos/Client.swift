@@ -42,7 +42,7 @@ final class Client {
         process.standardError = FileHandle.nullDevice
         try process.run()
         do {
-            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.7.0"
+            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.7.1"
             _ = try rpc("initialize", ["clientInfo": ["name": "codex_week", "title": "Codex Week", "version": version]])
             try send(["method": "initialized", "params": [String: String]()])
         } catch { stop(); throw error }

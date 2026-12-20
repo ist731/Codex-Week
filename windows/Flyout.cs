@@ -353,7 +353,7 @@ namespace CodexWeek {
         void Card(Graphics g,Limit value,string title,int x,int w){
             var bg=isLight?Color.FromArgb(235,236,238):Color.FromArgb(57,57,59);
             var accent=value.Remaining<=20?(isLight?Color.FromArgb(190,36,32):Color.FromArgb(255,112,106)):
-                (isLight?Color.FromArgb(0,104,197):Color.FromArgb(119,194,255));
+                title=="Неделя"?ink:(isLight?Color.FromArgb(0,104,197):Color.FromArgb(119,194,255));
             using(var p=CodexWeek.Paint.Round(S(x),S(11),S(w),S(55),S(7)))
             using(var b=new SolidBrush(bg))g.FillPath(b,p);
             Line(g,title,strong,ink,x+9,15,w-55,18);

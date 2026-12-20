@@ -203,15 +203,22 @@ class InterfaceTests {
         }
         fly.Activity.Data(book,"");
         if(!fly.Activity.Visible || fly.Activity.Bottom>=fly.RefreshButton.Top)throw new Exception("activity layout");
-        for(int m=0;m<5;m++){
+        for(int m=0;m<4;m++){
             fly.Activity.SelectMode(m);
-            var cell=fly.Activity.Box(0);
+            int n0=m==1?7-((int)new DateTime(today.Year,today.Month,1).DayOfWeek+6)%7:0;
+            var cell=fly.Activity.Box(n0);
+            int columns=new[]{8,7,9,6}[m];
+            var across=fly.Activity.Box(n0+1);var down=fly.Activity.Box(n0+columns);
+            if(Math.Abs(across.Left-cell.Right-(down.Top-cell.Bottom))>.001f || across.Left-cell.Right<5.9f)
+                throw new Exception("inconsistent gutters");
             if(cell.Width!=cell.Height || fly.Activity.Bottom>=fly.RefreshButton.Top)throw new Exception("grid geometry");
             if(m==1)fly.Activity.Choose(today.Day-1);
             if(scale==1.5f||scale==1f)Capture(fly,"Activity"+m+"-"+(int)(100*scale));
         }
         var view=fly.Activity;
         view.SelectMode(1);
+        view.ActivateItem(207);
+        if(scale==1.5f)Capture(fly,"Periods");
         view.ActivateItem(206);
         view.Choose(0);
         view.ActivateItem(203);
@@ -220,11 +227,11 @@ class InterfaceTests {
         view.Range(false,out a,out b);
         var start=new DateTime(today.Year,today.Month,1);
         if(a!=start.AddMonths(-1).AddDays(10)||b!=start.AddDays(1))throw new Exception("backward range");
-        view.ActivateItem(206);view.ActivateItem(205);view.ActivateItem(202);
+        view.ActivateItem(205);view.ActivateItem(207);view.ActivateItem(202);
         view.Choose(today.Day-1);view.Range(false,out a,out b);
         if(a!=start || b!=today.AddDays(1))throw new Exception("cumulative range");
         if(scale==1.5f)Capture(fly,"Cumulative");
-        view.ActivateItem(202);
+        view.ActivateItem(207);view.ActivateItem(208);
         view.SelectMode(0);
         view.Range(false,out a,out b);
         if(a.Date!=today || b!=a.AddHours(1))throw new Exception("current hour");

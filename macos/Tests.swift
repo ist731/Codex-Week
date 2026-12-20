@@ -248,9 +248,19 @@ func runTests() throws {
             }
             menu.options.activity = true; menu.options.credits = true
             menu.activity.data(book,""); menu.paint()
-            for mode in [0,2,3,4,1] {
+            for mode in [0,2,3,1] {
                 menu.activity.selectMode(mode)
                 validate()
+                let columns = menu.activity.page.columns
+                let i0 = mode == 1 ? 7-menu.activity.page.offset : 0
+                let r0 = menu.activity.box(i0)
+                let dx = menu.activity.box(i0+1).minX - r0.maxX
+                let dy = menu.activity.box(i0+columns).minY - r0.maxY
+                check(abs(dx-dy)<0.001 && dx>5.9)
+                check(menu.activity.hit(NSPoint(x:245,y:20)) == 201)
+                check(menu.activity.hit(NSPoint(x:27,y:113)) == 203)
+                check(menu.activity.hit(NSPoint(x:132,y:menu.activity.foot+17)) == 207)
+                if mode == 2 { try capture("Weeks") }
                 for i in menu.activity.page.cells.indices {
                     let r = menu.activity.box(i)
                     check(r.width == r.height && menu.activity.bounds.contains(r))
@@ -264,14 +274,16 @@ func runTests() throws {
             try capture("Activity")
             let view = menu.activity
             let month = Clock.floor(today,3)
-            view.selecting = true; view.choose(0); view.navigate(-1); view.choose(10)
+            view.activateItem(207)
+            check(view.menuOpen && view.hit(NSPoint(x:120,y:view.foot+139)) == 206)
+            view.activateItem(206); view.choose(0); view.navigate(-1); view.choose(10)
             let (a,b) = view.range(false)
             check(a == Clock.step(Clock.step(month,3,-1),1,10) && b == Clock.step(month,1,1))
             view.hot = 4
             check(view.range(true) == (a,b))
-            view.navigate(0);view.cumulative = true
+            view.navigate(0);view.activateItem(207);view.activateItem(202)
             check(view.range(false) == (month,high))
-            view.cumulative = false
+            view.activateItem(207);view.activateItem(208)
             menu.options = Options();menu.paint()
         }
         click("settings"); validate()

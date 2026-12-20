@@ -36,7 +36,6 @@ class ActivityTests {
         check(ActivityPage.Csv(profile,day,day.AddDays(7),2).Split('\n').Length==10,"week exports days");
         var leap=new DateTime(2024,2,1);
         check(ActivityPage.Csv(profile,leap,leap.AddMonths(1),3).Split('\n').Length==32,"February leap day");
-        check(ActivityPage.Csv(profile,leap,leap.AddYears(1),4).Split('\n').Length==15,"year exports months");
         var previous=profile.Hour(day.AddHours(-2));previous.Local=17;previous.Calls=1;
         var overlapping=profile.Hour(day.AddHours(2));overlapping.Local=100;overlapping.Calls=1;
         check(profile.Sum(day.AddDays(-1),day.AddDays(1),false).Tokens==7000000017,"only missing profile dates use local tokens");
@@ -51,7 +50,7 @@ class ActivityTests {
         });
         var five=sample.Sum(day,day.AddDays(1),false);
         check(five.Reset==day.AddHours(12) && five.Five==7 && five.Week==null,"5 hour renewal is a separate series");
-        for(int m=0;m<5;m++){
+        for(int m=0;m<4;m++){
             var page=new ActivityPage(profile,m,day);
             check(page.Start<=day && page.End>day && page.Cells.Length<=page.Rows*page.Columns,"grid span");
         }

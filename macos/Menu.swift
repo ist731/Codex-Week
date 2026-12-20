@@ -374,7 +374,7 @@ final class Menu: NSObject, NSPopoverDelegate {
                 activity.reduce = 0
                 let screen = item.button?.window?.screen ?? NSScreen.main
                 let maxHeight = (screen?.visibleFrame.height ?? 800)-35
-                while activity.reduce < 7 && y+activity.height+4*(h+gap)+52>maxHeight { activity.reduce += 1 }
+                while activity.reduce < 10 && y+activity.height+4*(h+gap)+52>maxHeight { activity.reduce += 1 }
                 row(activity,activity.height)
             }
             if !notice.isEmpty { label(notice) }
@@ -411,11 +411,16 @@ final class Menu: NSObject, NSPopoverDelegate {
         let size = NSSize(width: width + 24, height: y - gap + 12)
         let view = content.view
         view.subviews = []
-        view.setFrameSize(size)
+        let screen = item.button?.window?.screen ?? NSScreen.main
+        let available = (screen?.visibleFrame.height ?? 900)-35
+        let scale = min(1,available/size.height)
+        let fitted = NSSize(width:floor(size.width*scale),height:floor(size.height*scale))
+        view.setFrameSize(fitted)
+        view.bounds = NSRect(origin:.zero,size:size)
         for (child, top, w, height) in rows {
             child.frame = NSRect(x: 12, y: size.height - top - height, width: w, height: height)
             view.addSubview(child)
         }
-        pop.contentSize = size
+        pop.contentSize = fitted
     }
 }

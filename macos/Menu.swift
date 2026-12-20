@@ -264,7 +264,8 @@ final class Menu: NSObject, NSPopoverDelegate {
         actions.removeAll()
         spinner?.stop()
         spinner = nil
-        let width: CGFloat = 278, h: CGFloat = options.compact ? 26 : 34, gap: CGFloat = options.compact ? 4 : 7
+        let width: CGFloat = options.activity && !settings && !confirming ? ActivityView.cardWidth : 278
+        let h: CGFloat = options.compact ? 26 : 34, gap: CGFloat = options.compact ? 4 : 7
         var rows: [(NSView, CGFloat, CGFloat, CGFloat)] = []
         var y: CGFloat = 12
         func row(_ view: NSView, _ height: CGFloat, space: CGFloat? = nil) {
@@ -358,23 +359,24 @@ final class Menu: NSObject, NSPopoverDelegate {
                 let box = NSView()
                 let cardWidth = limits.count==2 ? (width-8)/2 : width
                 for (i,pair) in limits.enumerated() {
-                    let card = LimitCard(frame:NSRect(x:CGFloat(i)*(cardWidth+8),y:0,width:cardWidth,height:55))
+                    let card = LimitCard(frame:NSRect(x:CGFloat(i)*(cardWidth+8),y:0,width:cardWidth,height:68))
                     card.name = pair.0; card.windowValue = pair.1
                     box.addSubview(card)
                 }
-                row(box,55)
+                row(box,68,space:8)
             }
             if options.credits, let amount = data?.balance {
                 let card = LimitCard()
                 card.balance = amount
-                row(card,33)
+                row(card,36,space:8)
             }
             if rows.isEmpty && !options.activity { label("Codex Week",true) }
             if options.activity {
+                activity.hasFiveHour = five != nil
                 activity.reduce = 0
                 let screen = item.button?.window?.screen ?? NSScreen.main
                 let maxHeight = (screen?.visibleFrame.height ?? 800)-35
-                while activity.reduce < 10 && y+activity.height+4*(h+gap)+52>maxHeight { activity.reduce += 1 }
+                while activity.reduce < 8 && y+activity.height+4*(h+gap)+52>maxHeight { activity.reduce += 4 }
                 row(activity,activity.height)
             }
             if !notice.isEmpty { label(notice) }

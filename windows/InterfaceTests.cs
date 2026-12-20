@@ -204,18 +204,31 @@ class InterfaceTests {
         fly.Activity.Data(book,"");
         if(!fly.Activity.Visible || fly.Activity.Bottom>=fly.RefreshButton.Top)throw new Exception("activity layout");
         for(int m=0;m<4;m++){
-            fly.Activity.SelectMode(m);
+            var tab=fly.Activity.Tab(m);
+            if(fly.Activity.Tab(1).Width>=fly.Activity.Tab(3).Width ||
+                fly.Activity.Hit(new Point(tab.Left,tab.Top+1))!=210+m ||
+                fly.Activity.Hit(new Point(tab.Right-1,tab.Bottom-1))!=210+m)throw new Exception("tab bounds");
+            fly.Activity.ActivateItem(210+m);
             int n0=m==1?7-((int)new DateTime(today.Year,today.Month,1).DayOfWeek+6)%7:0;
             var cell=fly.Activity.Box(n0);
-            int columns=new[]{8,7,9,6}[m];
+            int columns=new[]{8,7,8,6}[m];
             var across=fly.Activity.Box(n0+1);var down=fly.Activity.Box(n0+columns);
-            if(Math.Abs(across.Left-cell.Right-(down.Top-cell.Bottom))>.001f || across.Left-cell.Right<5.9f)
+            if(across.Left-cell.Right!=4 || down.Top-cell.Bottom!=4 || cell.Width%4!=0)
                 throw new Exception("inconsistent gutters");
             if(cell.Width!=cell.Height || fly.Activity.Bottom>=fly.RefreshButton.Top)throw new Exception("grid geometry");
             if(m==1)fly.Activity.Choose(today.Day-1);
             if(scale==1.5f||scale==1f)Capture(fly,"Activity"+m+"-"+(int)(100*scale));
         }
         var view=fly.Activity;
+        var measured=new Usage{Five=0};
+        if(!view.ShowFive(measured)||view.ShowFive(new Usage()))throw new Exception("missing or zero five-hour samples");
+        fly.Options.Hours=false;fly.LayoutAt(anchor,slot,false);
+        if(view.ShowFive(measured)||view.SummaryHeight!=88)throw new Exception("hidden five-hour row");
+        fly.Options.Hours=true;
+        var saved=fly.Data.FiveHour;fly.Data.FiveHour=null;fly.LayoutAt(anchor,slot,false);
+        if(view.ShowFive(measured)||view.SummaryHeight!=88)throw new Exception("weekly only");
+        if(scale==1.25f)Capture(fly,"WeeklyOnly");
+        fly.Data.FiveHour=saved;fly.LayoutAt(anchor,slot,false);
         view.SelectMode(1);
         view.ActivateItem(207);
         if(scale==1.5f)Capture(fly,"Periods");

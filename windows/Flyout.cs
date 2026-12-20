@@ -257,15 +257,17 @@ namespace CodexWeek {
         int ButtonHeight {get{return Options.Compact?27:34;}}
         int Gap {get{return Options.Compact?4:7;}}
         internal bool ShowActivity{get{return Options.Activity && Expanded && !Confirming && !Configuring;}}
-        int ContentBottom {get{return (Cards?73:Balance!=null || ShowActivity?11:35)+(Balance!=null?40:0);}}
+        int ContentWidth {get{return ShowActivity?ActivityView.CardWidth:250;}}
+        int ContentBottom {get{return (Cards?88:Balance!=null || ShowActivity?12:36)+(Balance!=null?44:0);}}
         int RefreshTop {get{return (Expanded?ContentBottom+25:76+ExtraRows)+(Notice.Length>0?38:0)+(ShowActivity?Activity.PanelHeight:0);}}
         internal void LayoutAt(Rectangle anchor,Bar.Slot slot,bool light){
             SuspendLayout();
+            Activity.HasFiveHour=Hours!=null;
             Activity.Reduce=0;
             float scale=slot.Scale;
             if(ShowActivity){
                 float room=(Screen.FromHandle(slot.Hwnd).Bounds.Height-slot.Taskbar.Height-12*scale)/scale;
-                while(Activity.Reduce<7 && RefreshTop+4*ButtonHeight+3*Gap+12>room)Activity.Reduce++;
+                if(RefreshTop+4*ButtonHeight+3*Gap+12>room)Activity.Reduce=4;
                 scale=Math.Min(scale,Math.Max(0.65f,room*scale/(RefreshTop+4*ButtonHeight+3*Gap+12)));
             }
             bool rescale=factor!=scale || isLight!=light;
@@ -292,7 +294,7 @@ namespace CodexWeek {
             int resetTop=RefreshTop+ButtonHeight+Gap;
             int height=Configuring?38+Choices.Length*step+ButtonHeight+12:Confirming?242:
                 (Expanded?resetTop+2*step:RefreshTop)+ButtonHeight+12;
-            int w=S(274),h=S(height);
+            int w=S(ContentWidth+24),h=S(height);
             Rectangle screen=Screen.FromHandle(slot.Hwnd).Bounds;
             int x=Math.Max(screen.Left+S(6),Math.Min(screen.Right-w-S(6),anchor.Left+anchor.Width/2-w/2));
             int y=slot.Taskbar.Top>screen.Top+screen.Height/2?slot.Taskbar.Top-S(6)-h:slot.Taskbar.Bottom+S(6);
@@ -304,7 +306,7 @@ namespace CodexWeek {
                 if(prior!=null)prior.Dispose();
             }
             int left=S(12),full=w-left*2,bh=S(ButtonHeight);
-            Activity.Bounds=new Rectangle(left,S(ContentBottom),full,S(Activity.PanelHeight-6));
+            Activity.Bounds=new Rectangle(left,S(ContentBottom),full,S(Activity.PanelHeight-8));
             Activity.Visible=ShowActivity;
             Activity.Theme(factor,BackColor,ink,detail);
             RefreshButton.Bounds=new Rectangle(left,S(RefreshTop),full,bh);
@@ -354,15 +356,15 @@ namespace CodexWeek {
             var bg=isLight?Color.FromArgb(235,236,238):Color.FromArgb(57,57,59);
             var accent=value.Remaining<=20?(isLight?Color.FromArgb(190,36,32):Color.FromArgb(255,112,106)):
                 title=="Неделя"?ink:(isLight?Color.FromArgb(0,104,197):Color.FromArgb(119,194,255));
-            using(var p=CodexWeek.Paint.Round(S(x),S(11),S(w),S(55),S(7)))
+            using(var p=CodexWeek.Paint.Round(S(x),S(12),S(w),S(68),S(8)))
             using(var b=new SolidBrush(bg))g.FillPath(b,p);
-            Line(g,title,strong,ink,x+9,15,w-55,18);
-            TextRenderer.DrawText(g,value.Remaining+"%",strong,new Rectangle(S(x+w-47),S(15),S(38),S(18)),accent,TextFormatFlags.NoPadding|TextFormatFlags.Right|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
-            using(var p=CodexWeek.Paint.Round(S(x+9),S(36),S(w-18),S(3),S(1.3)))
+            Line(g,title,strong,ink,x+12,20,w-56,16);
+            TextRenderer.DrawText(g,value.Remaining+"%",strong,new Rectangle(S(x+w-52),S(20),S(40),S(16)),accent,TextFormatFlags.NoPadding|TextFormatFlags.Right|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
+            using(var p=CodexWeek.Paint.Round(S(x+12),S(44),S(w-24),S(4),S(2)))
             using(var b=new SolidBrush(isLight?Color.FromArgb(206,210,215):Color.FromArgb(83,83,86)))g.FillPath(b,p);
-            if(value.Remaining>0)using(var p=CodexWeek.Paint.Round(S(x+9),S(36),S(Math.Max(3,(w-18)*value.Remaining/100.0)),S(3),S(1.3)))
+            if(value.Remaining>0)using(var p=CodexWeek.Paint.Round(S(x+12),S(44),S(Math.Max(4,(w-24)*value.Remaining/100.0)),S(4),S(2)))
             using(var b=new SolidBrush(accent))g.FillPath(b,p);
-            if(value.Reset.HasValue)Line(g,value.Reset.Value.LocalDateTime.ToString("d MMM · HH:mm",Dates.Ru),normal,detail,x+9,42,w-16,18);
+            if(value.Reset.HasValue)Line(g,value.Reset.Value.LocalDateTime.ToString("d MMM · HH:mm",Dates.Ru),normal,detail,x+12,56,w-24,16);
         }
         protected override void OnPaint(PaintEventArgs e){
             base.OnPaint(e);
@@ -390,8 +392,9 @@ namespace CodexWeek {
             hours=Hours;week=Week;
             int offset=hours!=null && week!=null?46:0;
             if(Cards){
-                if(hours!=null)Card(g,hours,"5 часов",12,week==null?250:121);
-                if(week!=null)Card(g,week,"Неделя",hours==null?12:141,hours==null?250:121);
+                int half=(ContentWidth-8)/2;
+                if(hours!=null)Card(g,hours,"5 часов",12,week==null?ContentWidth:half);
+                if(week!=null)Card(g,week,"Неделя",hours==null?12:20+half,hours==null?ContentWidth:half);
                 offset=18;
             }else if(hours!=null){
                 Line(g,"Лимит на 5 часов · осталось "+hours.Remaining+" %",strong,ink,14,8,248,20);
@@ -402,11 +405,11 @@ namespace CodexWeek {
                 if(week.Reset.HasValue)Line(g,"Сброс "+Dates.Local(week.Reset.Value),normal,detail,14,29+offset,210,20);
             }
             if(Balance!=null && Expanded){
-                int top=Cards?73:11;
-                using(var p=CodexWeek.Paint.Round(S(12),S(top),S(250),S(33),S(7)))
+                int top=Cards?88:12;
+                using(var p=CodexWeek.Paint.Round(S(12),S(top),S(ContentWidth),S(36),S(8)))
                 using(var fill=new SolidBrush(isLight?Color.FromArgb(235,236,238):Color.FromArgb(57,57,59))) g.FillPath(fill,p);
-                Line(g,"Кредиты",strong,ink,21,top+6,91,20);
-                TextRenderer.DrawText(g,Balance,strong,new Rectangle(S(103),S(top+6),S(149),S(20)),ink,
+                Line(g,"Кредиты",strong,ink,24,top+8,92,20);
+                TextRenderer.DrawText(g,Balance,strong,new Rectangle(S(104),S(top+8),S(ContentWidth-104),S(20)),ink,
                     TextFormatFlags.NoPadding|TextFormatFlags.VerticalCenter|TextFormatFlags.Right|TextFormatFlags.SingleLine);
             }else if(Balance!=null){
                 int top=hours!=null || week!=null?52+offset:8;
@@ -422,7 +425,7 @@ namespace CodexWeek {
                 Error.Length>0?(Expanded?Error:""):Data!=null?"Обновлено в "+Updated.LocalDateTime.ToString("HH:mm"):"";
             if(Expanded){
                 if(Notice.Length>0)Line(g,Notice,normal,ink,14,RefreshTop-64,246,36,true);
-                TextRenderer.DrawText(g,status,normal,new Rectangle(S(12),S(RefreshTop-25),S(250),S(21)),detail,
+                TextRenderer.DrawText(g,status,normal,new Rectangle(S(12),S(RefreshTop-25),S(ContentWidth),S(21)),detail,
                     TextFormatFlags.NoPadding|TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
             }else{
                 Line(g,status,normal,detail,14,47+offset,210,20);

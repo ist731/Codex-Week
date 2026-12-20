@@ -249,15 +249,19 @@ func runTests() throws {
             menu.options.activity = true; menu.options.credits = true
             menu.activity.data(book,""); menu.paint()
             for mode in [0,2,3,1] {
-                menu.activity.selectMode(mode)
+                let tab = menu.activity.tabs[mode]
+                check(menu.activity.tabs[1].width < menu.activity.tabs[3].width)
+                check(menu.activity.hit(NSPoint(x:tab.minX+1,y:tab.midY)) == 210+mode)
+                check(menu.activity.hit(NSPoint(x:tab.maxX-1,y:tab.midY)) == 210+mode)
+                menu.activity.activateItem(210+mode)
                 validate()
                 let columns = menu.activity.page.columns
                 let i0 = mode == 1 ? 7-menu.activity.page.offset : 0
                 let r0 = menu.activity.box(i0)
                 let dx = menu.activity.box(i0+1).minX - r0.maxX
                 let dy = menu.activity.box(i0+columns).minY - r0.maxY
-                check(abs(dx-dy)<0.001 && dx>5.9)
-                check(menu.activity.hit(NSPoint(x:245,y:20)) == 201)
+                check(dx == 4 && dy == 4 && r0.width.truncatingRemainder(dividingBy:4) == 0)
+                check(menu.activity.hit(NSPoint(x:288,y:20)) == 201)
                 check(menu.activity.hit(NSPoint(x:27,y:113)) == 203)
                 check(menu.activity.hit(NSPoint(x:132,y:menu.activity.foot+17)) == 207)
                 if mode == 2 { try capture("Weeks") }
@@ -273,6 +277,19 @@ func runTests() throws {
             check(csv.components(separatedBy:"\r\n").count == 27 && csv.contains("Итого;;137200;137200"))
             try capture("Activity")
             let view = menu.activity
+            var measured = Usage()
+            check(!view.showFive(measured))
+            measured.five = 0
+            check(view.showFive(measured))
+            menu.options.five = false; menu.paint()
+            check(!view.showFive(measured) && view.summaryHeight == 88)
+            menu.options.five = true; menu.data?.five = nil; menu.paint()
+            check(!view.showFive(measured) && view.summaryHeight == 88)
+            view.activateItem(207)
+            check(view.hit(NSPoint(x:120,y:view.foot+116)) == 206)
+            view.activateItem(208)
+            try capture("WeeklyOnly")
+            menu.data = sample; menu.paint()
             let month = Clock.floor(today,3)
             view.activateItem(207)
             check(view.menuOpen && view.hit(NSPoint(x:120,y:view.foot+139)) == 206)

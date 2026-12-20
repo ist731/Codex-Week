@@ -227,7 +227,7 @@ namespace CodexWeek {
                 try{
                     p.BeginErrorReadLine();
                     p.StandardInput.AutoFlush=true;
-                    p.StandardInput.WriteLine(@"{""id"":1,""method"":""initialize"",""params"":{""clientInfo"":{""name"":""codex_week"",""title"":""Codex Week"",""version"":""1.7.1""}}}");
+                    p.StandardInput.WriteLine(@"{""id"":1,""method"":""initialize"",""params"":{""clientInfo"":{""name"":""codex_week"",""title"":""Codex Week"",""version"":""1.7.2""}}}");
                     Response(p,1,timer);
                     p.StandardInput.WriteLine(@"{""method"":""initialized"",""params"":{}}");
                     int id=1;

@@ -275,11 +275,9 @@ namespace CodexWeek {
             var flags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis;
             TextRenderer.DrawText(g,value,small?digit:strong?bold:normal,r,color,center?flags|TextFormatFlags.HorizontalCenter:right?flags|TextFormatFlags.Right:flags);
         }
-        void Block(Graphics g,RectangleF r,Color color,float radius,bool outline=false){
-            using(var path=CodexWeek.Paint.Round(r.X*scale,r.Y*scale,r.Width*scale,r.Height*scale,radius*scale)){
-                if(outline){using(var pen=new Pen(color,Math.Max(1f,scale)))g.DrawPath(pen,path);}
-                else using(var brush=new SolidBrush(color))g.FillPath(brush,path);
-            }
+        void Block(Graphics g,RectangleF r,Color color,float radius){
+            using(var path=CodexWeek.Paint.Round(r.X*scale,r.Y*scale,r.Width*scale,r.Height*scale,radius*scale))
+            using(var brush=new SolidBrush(color))g.FillPath(brush,path);
         }
         void Star(Graphics g,float x,float y,float r){
             var state=g.Save();
@@ -317,7 +315,6 @@ namespace CodexWeek {
             if(normal==null)return;
             var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
             Block(g,new RectangleF(0,0,CardWidth,PanelHeight-8),card,8);
-            Block(g,new RectangleF(.5f,.5f,CardWidth-1,PanelHeight-9),BackColor.GetBrightness()>.5f?Color.FromArgb(209,217,224):Color.FromArgb(61,68,77),8,true);
             TextAt(g,"Активность токенов",12,8,Inner-32,24,ink,true);
             Download(g);
             Block(g,new RectangleF(Inset,40,Inner,36),track,8);
@@ -369,10 +366,12 @@ namespace CodexWeek {
                 var cell=page.Cells[i];var r=Box(i);
                 bool future=page.Edges[i]>DateTime.Now;
                 double n=cell.Tokens??0;
-                bool selected=page.Edges[i]>=a && page.Edges[i]<b;
                 int index=future||n<=0?0:Math.Min(4,1+(int)(4*n/peak));
-                Block(g,r,colors[index],2);
-                if(hot==i||selected)Block(g,r,ink,2,true);
+                var fill=colors[index];
+                if(hot==i)fill=Color.FromArgb(68,147,248);
+                else if(page.Edges[i]==a || page.Edges[i+1]==b)fill=Color.FromArgb(31,111,235);
+                else if((cumulative || last.HasValue) && (page.Edges[i]<a || page.Edges[i]>=b))fill=Color.FromArgb(100,fill);
+                Block(g,r,fill,2);
                 if(cell.Reset.HasValue && !future)Star(g,r.Left+Side/2,r.Top+Side/2,5);
             }
         }

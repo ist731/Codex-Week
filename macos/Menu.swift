@@ -270,7 +270,6 @@ final class Menu: NSObject, NSPopoverDelegate {
         }
         let ink = color(dark ? 0xf0f6fc : 0x1f2328)
         let detail = color(dark ? 0x9198a1 : 0x59636e)
-        let edge = color(dark ? 0x3d444d : 0xd1d9e0)
         content.view.wantsLayer = true
         content.view.layer?.backgroundColor = color(dark ? 0x010409 : 0xf6f8fa).cgColor
         let width: CGFloat = options.activity && !settings && !confirming ? ActivityView.cardWidth : 278
@@ -295,8 +294,6 @@ final class Menu: NSObject, NSPopoverDelegate {
             control.wantsLayer = true
             control.layer?.cornerRadius = 6
             control.layer?.backgroundColor = color(key=="accept" ? 0x1f6feb : (dark ? 0x21262d : 0xffffff)).cgColor
-            control.layer?.borderWidth = 1
-            control.layer?.borderColor = edge.cgColor
             control.contentTintColor = key=="accept" ? .white : ink
             control.title = text
             control.font = .systemFont(ofSize: 13)

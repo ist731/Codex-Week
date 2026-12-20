@@ -87,12 +87,10 @@ class Dashboard: NSView {
     var accent: NSColor { dark ? rgb(68,147,248) : rgb(9,105,218) }
     func surface(){
         rect(bounds,card,8)
-        rect(bounds.insetBy(dx:0.5,dy:0.5),edge,8,outline:true)
     }
-    func rect(_ frame: NSRect, _ color: NSColor, _ radius: CGFloat, outline: Bool = false) {
+    func rect(_ frame: NSRect, _ color: NSColor, _ radius: CGFloat) {
         let p = NSBezierPath(roundedRect:frame,xRadius:radius,yRadius:radius)
-        if outline { color.setStroke(); p.lineWidth = 1; p.stroke() }
-        else { color.setFill(); p.fill() }
+        color.setFill(); p.fill()
     }
     func label(_ text: String, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat,
                _ color: NSColor, _ size: CGFloat = 11, _ strong: Bool = false, _ align: NSTextAlignment = .left) {
@@ -325,7 +323,6 @@ final class ActivityView: Dashboard {
         path.curve(to:NSPoint(x:x,y:y+5),controlPoint1:NSPoint(x:x+1.35,y:y+0.8),controlPoint2:NSPoint(x:x+0.8,y:y+1.35))
         path.curve(to:NSPoint(x:x-5,y:y),controlPoint1:NSPoint(x:x-0.8,y:y+1.35),controlPoint2:NSPoint(x:x-1.35,y:y+0.8))
         path.curve(to:NSPoint(x:x,y:y-5),controlPoint1:NSPoint(x:x-1.35,y:y-0.8),controlPoint2:NSPoint(x:x-0.8,y:y-1.35))
-        NSColor.black.withAlphaComponent(0.18).setStroke(); path.lineWidth = 1.2; path.stroke()
         NSColor.white.setFill();path.fill()
     }
     override func draw(_ dirtyRect: NSRect) {
@@ -397,8 +394,11 @@ final class ActivityView: Dashboard {
             let amount = Double(cell.tokens ?? 0)
             let future = edge>today
             let index = future || amount<=0 ? 0 : min(4,1+Int(4*amount/peak))
-            rect(frame,colors[index],2)
-            if hot==i || (edge>=lo && edge<hi) { rect(frame,ink,2,outline:true) }
+            var fill = colors[index]
+            if hot==i { fill = rgb(68,147,248) }
+            else if edge==lo || page.edges[i+1]==hi { fill = rgb(31,111,235) }
+            else if (cumulative || last != nil) && (edge<lo || edge>=hi) { fill = fill.withAlphaComponent(0.39) }
+            rect(frame,fill,2)
             if cell.reset != nil && !future { star(frame.midX,frame.midY) }
         }
     }

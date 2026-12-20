@@ -9,7 +9,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Codex Week")]
 [assembly: AssemblyDescription("Индикатор лимитов Codex")]
 [assembly: AssemblyProduct("Codex Week")]
-[assembly: AssemblyVersion("1.7.4.0")]
+[assembly: AssemblyVersion("1.7.5.0")]
 
 namespace CodexWeek {
     static class Program {

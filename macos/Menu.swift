@@ -271,9 +271,9 @@ final class Menu: NSObject, NSPopoverDelegate {
         let ink = color(dark ? 0xf0f6fc : 0x1f2328)
         let detail = color(dark ? 0x9198a1 : 0x59636e)
         content.view.wantsLayer = true
-        content.view.layer?.backgroundColor = color(dark ? 0x010409 : 0xf6f8fa).cgColor
+        content.view.layer?.backgroundColor = color(dark ? 0x0d1117 : 0xf6f8fa).cgColor
         let width: CGFloat = options.activity && !settings && !confirming ? ActivityView.cardWidth : 278
-        let h: CGFloat = options.compact ? 26 : 34, gap: CGFloat = options.compact ? 4 : 7
+        let h: CGFloat = Dashboard.buttonHeight, gap: CGFloat = 8
         var rows: [(NSView, CGFloat, CGFloat, CGFloat)] = []
         var y: CGFloat = 12
         func row(_ view: NSView, _ height: CGFloat, space: CGFloat? = nil) {
@@ -282,7 +282,7 @@ final class Menu: NSObject, NSPopoverDelegate {
         }
         func label(_ text: String, _ head: Bool = false) {
             let line = NSTextField(wrappingLabelWithString: text)
-            line.font = .systemFont(ofSize: head ? 13 : 12, weight: head ? .semibold : .regular)
+            line.font = head ? WidgetFont.heading : WidgetFont.body
             line.textColor = head ? ink : detail
             line.preferredMaxLayoutWidth = width
             row(line, max(17, ceil(line.fittingSize.height)), space: head ? 1 : 4)
@@ -293,10 +293,10 @@ final class Menu: NSObject, NSPopoverDelegate {
             control.isBordered = false
             control.wantsLayer = true
             control.layer?.cornerRadius = 6
-            control.layer?.backgroundColor = color(key=="accept" ? 0x1f6feb : (dark ? 0x21262d : 0xffffff)).cgColor
+            control.layer?.backgroundColor = color(key=="accept" ? 0x1f6feb : (dark ? 0x282e36 : 0xffffff)).cgColor
             control.contentTintColor = key=="accept" ? .white : ink
             control.title = text
-            control.font = .systemFont(ofSize: 13)
+            control.font = WidgetFont.body
             control.setAccessibilityLabel(text)
             control.isEnabled = enabled
             control.target = control
@@ -346,7 +346,6 @@ final class Menu: NSObject, NSPopoverDelegate {
             option("five", "Лимит на 5 часов", \.five)
             option("week", "Недельный лимит", \.week)
             option("credits", "Баланс кредитов", \.credits)
-            option("compact", "Компактные кнопки", \.compact)
             option("activity", "Активность токенов", \.activity)
             row(button("done", "Готово") { m in m.settings = false; m.paint() }, h)
         } else if confirming, let snapshot = data {
@@ -386,7 +385,7 @@ final class Menu: NSObject, NSPopoverDelegate {
             }
             if !notice.isEmpty { label(notice) }
             let status = NSTextField(labelWithString:"")
-            status.alignment = .center; status.font = .systemFont(ofSize:12); status.textColor = detail
+            status.alignment = .center; status.font = WidgetFont.caption; status.textColor = detail
             if busy { status.stringValue = writing ? "Сбрасываем…" : "Обновляем…" }
             else if !error.isEmpty { status.stringValue = error }
             else if let data { fmt.dateFormat = "HH:mm"; status.stringValue = "Обновлено в "+fmt.string(from:data.checked) }

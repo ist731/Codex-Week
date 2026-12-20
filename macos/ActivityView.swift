@@ -73,14 +73,21 @@ private extension String {
     var prefixCapitalized: String { prefix(1).uppercased() + dropFirst() }
 }
 
+enum WidgetFont {
+    static let heading = NSFont.systemFont(ofSize:13,weight:.semibold)
+    static let body = NSFont.systemFont(ofSize:12)
+    static let caption = NSFont.systemFont(ofSize:11)
+}
+
 class Dashboard: NSView {
+    static let buttonHeight: CGFloat = 32
     override var isFlipped: Bool { true }
     var dark: Bool { effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .darkAqua }
     func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> NSColor {
         NSColor(srgbRed:r/255,green:g/255,blue:b/255,alpha:1)
     }
-    var card: NSColor { dark ? rgb(13,17,23) : .white }
-    var track: NSColor { dark ? rgb(33,38,45) : rgb(234,238,242) }
+    var card: NSColor { dark ? rgb(22,27,34) : .white }
+    var track: NSColor { dark ? rgb(40,46,54) : rgb(234,238,242) }
     var edge: NSColor { dark ? rgb(61,68,77) : rgb(209,217,224) }
     var ink: NSColor { dark ? rgb(240,246,252) : rgb(31,35,40) }
     var muted: NSColor { dark ? rgb(145,152,161) : rgb(89,99,110) }
@@ -94,7 +101,7 @@ class Dashboard: NSView {
     }
     func label(_ text: String, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat,
                _ color: NSColor, _ size: CGFloat = 11, _ strong: Bool = false, _ align: NSTextAlignment = .left) {
-        let font = NSFont.systemFont(ofSize:size,weight:strong ? .semibold : .regular)
+        let font = strong ? WidgetFont.heading : (size < 12 ? WidgetFont.caption : WidgetFont.body)
         let para = NSMutableParagraphStyle()
         para.alignment = align
         para.lineBreakMode = .byTruncatingTail
@@ -131,7 +138,29 @@ final class ActivityView: Dashboard {
     var book = UsageBook()
     var page = ActivityPage(UsageBook(),1,Clock.local(Date()))
     var status = "Загрузка…"
-    var hot = -1
+    private var hintTimer: Timer?
+    private(set) var showingHint = false
+    var hot = -1 {
+        didSet {
+            hintTimer?.invalidate()
+            let quick = showingHint
+            showingHint = false
+            guard hot>=0, hot<210 else { return }
+            hintTimer = Timer.scheduledTimer(withTimeInterval:quick ? 0.1 : 0.38,repeats:false){ [weak self] _ in
+                guard let self, self.window?.isVisible == true, self.hot>=0 else { return }
+                self.showingHint = true
+                self.needsDisplay = true
+                self.hintTimer = Timer.scheduledTimer(withTimeInterval:10,repeats:false){ [weak self] _ in
+                    self?.showingHint = false
+                    self?.needsDisplay = true
+                }
+            }
+        }
+    }
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil { hot = -1 }
+        super.viewWillMove(toWindow:newWindow)
+    }
     var mode = 1
     var focus = Clock.local(Date())
     var first: Date?, last: Date?
@@ -140,7 +169,7 @@ final class ActivityView: Dashboard {
     var menuOpen = false
     static let cardWidth: CGFloat = 312
     var hasFiveHour = false
-    let inset: CGFloat = 12, button: CGFloat = 32, nav: CGFloat = 84, gutter: CGFloat = 4
+    let inset: CGFloat = 12, button: CGFloat = Dashboard.buttonHeight, nav: CGFloat = 96, gutter: CGFloat = 4
     var inner: CGFloat { Self.cardWidth - 2*inset }
     let pitch: CGFloat = 16
     var leftEdge: CGFloat {
@@ -149,20 +178,20 @@ final class ActivityView: Dashboard {
     }
     var top: CGFloat { nav + button + (mode == 1 || mode == 3 ? 32 : 16) }
     var foot: CGFloat { top + CGFloat(page.rows)*pitch - gutter + 36 }
-    var summaryHeight: CGFloat { hasFiveHour ? 112 : 88 }
-    var optionHeight: CGFloat { hasFiveHour ? 32 : 24 }
+    var summaryHeight: CGFloat { 3*button+16 }
+    var optionHeight: CGFloat { button }
     var height: CGFloat { foot+52+summaryHeight }
     func showFive(_ stats: Usage) -> Bool { hasFiveHour && stats.five != nil }
     var now: Date { Clock.local(Date()) }
     var canExport: Bool { !book.empty && (!selecting || last != nil) }
     let labels = ["Часы","Дни","Недели","Месяцы"]
     lazy var tabs: [NSRect] = {
-        let attributes: [NSAttributedString.Key:Any] = [.font:NSFont.systemFont(ofSize:12)]
+        let attributes: [NSAttributedString.Key:Any] = [.font:WidgetFont.body]
         let widths = self.labels.map { ($0 as NSString).size(withAttributes:attributes).width }
         let spare = (self.inner-8-widths.reduce(0,+))/CGFloat(widths.count)
         var x = self.inset+4
         return widths.map { width in
-            let frame = NSRect(x:x,y:44,width:width+spare,height:28)
+            let frame = NSRect(x:x,y:52,width:width+spare,height:self.button)
             x = frame.maxX
             return frame
         }
@@ -227,8 +256,8 @@ final class ActivityView: Dashboard {
     func hit(_ p: NSPoint) -> Int {
         let x = p.x-inset
         guard x>=0 && x<inner else { return -1 }
-        if p.y>=4 && p.y<36 && x>=inner-button { return canExport ? 201 : -1 }
-        if p.y>=40 && p.y<76 { return tabs.firstIndex(where:{ $0.contains(p) }).map { 210+$0 } ?? -1 }
+        if p.y>=8 && p.y<8+button && x>=inner-button { return canExport ? 201 : -1 }
+        if p.y>=48 && p.y<88 { return tabs.firstIndex(where:{ $0.contains(p) }).map { 210+$0 } ?? -1 }
         if p.y>=nav && p.y<nav+button {
             if x<button { return Clock.calendar.component(.year,from:page.edges[0])>2000 ? 203 : -1 }
             if x>=inner-button { return page.edges.last!<=now ? 204 : -1 }
@@ -248,17 +277,61 @@ final class ActivityView: Dashboard {
         if n == hot { return }
         hot = n; needsDisplay = true
         if n >= 0 { NSCursor.pointingHand.set() } else { NSCursor.arrow.set() }
+    }
+    private func hintLines(_ n: Int) -> [String] {
         if page.cells.indices.contains(n) {
             let s = page.cells[n]
-            var hint = selecting && last == nil ? "Укажите границы интервала" : "Нажмите, чтобы закрепить значение"
-            hint = ActivityPage.label(page.edges[n],page.edges[n+1],mode)+"\n"+hint
-            if let date = s.reset { hint += "\nСброс "+(s.confirmed ? "" : "≈ ")+Clock.date(date,"d MMM HH:mm") }
-            if s.account != nil { hint += s.localOnly>0 ? "\nДни без данных профиля дополнены локально" : "\nТокены по данным профиля Codex" }
-            if s.calls > 0 { hint += "\nНа этом устройстве: \(s.local) токенов" }
-            toolTip = hint+"\nВремя и расход лимитов — по локальным замерам"
+            var lines = [ActivityPage.label(page.edges[n],page.edges[n+1],mode)]
+            if let date = s.reset { lines.append("Сброс "+(s.confirmed ? "" : "≈ ")+Clock.date(date,"d MMM · HH:mm")) }
+            if s.account != nil { lines.append(s.localOnly>0 ? "Токены из профиля и с устройства" : "Токены из профиля Codex") }
+            if s.calls > 0 {
+                let formatter = NumberFormatter()
+                formatter.locale = Locale(identifier:"ru_RU")
+                formatter.numberStyle = .decimal
+                let tokens = formatter.string(from:NSNumber(value:s.local)) ?? String(s.local)
+                lines.append("Локально: "+tokens+" токенов")
+            }
+            if s.millis>0 || s.week != nil || s.five != nil { lines.append("Время и лимиты по локальным замерам") }
+            lines.append(selecting && last == nil ? (first == nil ? "Выберите начало периода" : "Выберите конец периода") : "Нажмите, чтобы закрепить выбор")
+            return lines
+        }
+        switch n {
+        case 201: return ["Скачать CSV за выбранный период"]
+        case 202: return ["Сумма с начала календаря","До выбранной ячейки включительно"]
+        case 203: return ["Раньше"]
+        case 204: return ["Позже"]
+        case 205: return ["Вернуться к текущей дате"]
+        case 206: return ["Выберите начало и конец периода"]
+        case 207: return ["Выбрать период для сводки и CSV"]
+        default: return []
+        }
+    }
+    private func drawHint() {
+        guard showingHint else { return }
+        let lines = hintLines(hot)
+        guard !lines.isEmpty else { return }
+        let cell = page.cells.indices.contains(hot)
+        let h = CGFloat(20+16*lines.count)
+        var y: CGFloat = hot==201 ? 48 : (hot>=206 || hot==202) ? foot-h-8 : nav+button+8
+        var width: CGFloat = 0
+        for (i,line) in lines.enumerated() {
+            let font = i==0 && lines.count>1 ? WidgetFont.heading : WidgetFont.body
+            width = max(width,(line as NSString).size(withAttributes:[.font:font]).width)
+        }
+        let w = cell ? inner : min(inner,ceil(width/4)*4+24)
+        let x = cell || hot==203 ? inset : (hot==201 || hot==204) ? bounds.width-inset-w : (bounds.width-w)/2
+        let panelTop: CGFloat = cell ? (h<=80 ? 48 : 8) : y
+        if cell {
+            y = panelTop+(nav+button-panelTop-h)/2
+            rect(NSRect(x:4,y:panelTop-4,width:bounds.width-8,height:nav+button-panelTop+8),card,4)
         } else {
-            toolTip = [201:"Скачать CSV за выбранный период",207:"Выбрать период для сводки и CSV",202:"Сумма от начала календаря до выбранной ячейки включительно",203:"Раньше",
-                       204:"Позже",205:"Вернуться к текущей дате",206:"Выберите первую и последнюю ячейку интервала"][n]
+            rect(NSRect(x:x,y:y+3,width:w,height:h),NSColor.black.withAlphaComponent(0.25),8)
+        }
+        rect(NSRect(x:x,y:panelTop,width:w,height:cell ? nav+button-panelTop : h),dark ? edge : rgb(22,27,34),8)
+        for (i,line) in lines.enumerated(){
+            let color = i==0 ? rgb(240,246,252) : (cell && i==lines.count-1) ? rgb(121,192,255) : rgb(201,209,217)
+            let dy = CGFloat(8+i*16+(i==0 ? 0 : 4))
+            label(line,x+12,y+dy,w-24,lines.count==1 ? 20 : 16,color,12,i==0 && lines.count>1)
         }
     }
     override func mouseExited(with event: NSEvent) { hot = -1; NSCursor.arrow.set(); needsDisplay = true }
@@ -267,6 +340,7 @@ final class ActivityView: Dashboard {
         activateItem(key)
     }
     func activateItem(_ key: Int) {
+        hot = -1
         switch key {
         case 201: exportCSV()
         case 207: menuOpen.toggle();hot = -1
@@ -305,32 +379,32 @@ final class ActivityView: Dashboard {
     }
     func arrow(_ x: CGFloat, _ dir: CGFloat, _ enabled: Bool) {
         let key = dir<0 ? 203 : 204
-        rect(NSRect(x:x,y:nav,width:button,height:button),enabled && hot == key ? .controlBackgroundColor : track,7)
+        rect(NSRect(x:x,y:nav,width:button,height:button),enabled && hot == key ? edge : track,7)
         let cx = x+16, cy = nav+16
         stroke(enabled ? ink : .tertiaryLabelColor,NSPoint(x:cx-2*dir,y:cy-4),NSPoint(x:cx+2*dir,y:cy),NSPoint(x:cx-2*dir,y:cy+4))
     }
     func download(_ x: CGFloat) {
-        rect(NSRect(x:x,y:8,width:24,height:24),hot == 201 ? .controlBackgroundColor : track,4)
+        rect(NSRect(x:x,y:8,width:button,height:button),hot == 201 ? edge : track,8)
         let fg = canExport ? ink : NSColor.tertiaryLabelColor
-        stroke(fg,NSPoint(x:x+12,y:14),NSPoint(x:x+12,y:22))
-        stroke(fg,NSPoint(x:x+8,y:18),NSPoint(x:x+12,y:22),NSPoint(x:x+16,y:18))
-        stroke(fg,NSPoint(x:x+6,y:26),NSPoint(x:x+18,y:26))
+        stroke(fg,NSPoint(x:x+16,y:18),NSPoint(x:x+16,y:26))
+        stroke(fg,NSPoint(x:x+12,y:22),NSPoint(x:x+16,y:26),NSPoint(x:x+20,y:22))
+        stroke(fg,NSPoint(x:x+10,y:30),NSPoint(x:x+22,y:30))
     }
     func star(_ x: CGFloat,_ y: CGFloat) {
         let path = NSBezierPath()
-        path.move(to:NSPoint(x:x,y:y-5))
-        path.curve(to:NSPoint(x:x+5,y:y),controlPoint1:NSPoint(x:x+0.8,y:y-1.35),controlPoint2:NSPoint(x:x+1.35,y:y-0.8))
-        path.curve(to:NSPoint(x:x,y:y+5),controlPoint1:NSPoint(x:x+1.35,y:y+0.8),controlPoint2:NSPoint(x:x+0.8,y:y+1.35))
-        path.curve(to:NSPoint(x:x-5,y:y),controlPoint1:NSPoint(x:x-0.8,y:y+1.35),controlPoint2:NSPoint(x:x-1.35,y:y+0.8))
-        path.curve(to:NSPoint(x:x,y:y-5),controlPoint1:NSPoint(x:x-1.35,y:y-0.8),controlPoint2:NSPoint(x:x-0.8,y:y-1.35))
+        path.move(to:NSPoint(x:x,y:y-4))
+        path.curve(to:NSPoint(x:x+4,y:y),controlPoint1:NSPoint(x:x+0.64,y:y-1.08),controlPoint2:NSPoint(x:x+1.08,y:y-0.64))
+        path.curve(to:NSPoint(x:x,y:y+4),controlPoint1:NSPoint(x:x+1.08,y:y+0.64),controlPoint2:NSPoint(x:x+0.64,y:y+1.08))
+        path.curve(to:NSPoint(x:x-4,y:y),controlPoint1:NSPoint(x:x-0.64,y:y+1.08),controlPoint2:NSPoint(x:x-1.08,y:y+0.64))
+        path.curve(to:NSPoint(x:x,y:y-4),controlPoint1:NSPoint(x:x-1.08,y:y-0.64),controlPoint2:NSPoint(x:x-0.64,y:y-1.08))
         NSColor.white.setFill();path.fill()
     }
     override func draw(_ dirtyRect: NSRect) {
         let w = bounds.width
         surface()
-        label("Активность токенов",12,8,inner-32,24,ink,13,true)
-        download(w-36)
-        rect(NSRect(x:inset,y:40,width:inner,height:36),track,8)
+        label("Активность токенов",12,8,inner-40,button,ink,13,true)
+        download(w-44)
+        rect(NSRect(x:inset,y:48,width:inner,height:button+8),track,8)
         for i in labels.indices {
             let frame = tabs[i]
             if i==mode || hot==210+i {
@@ -349,11 +423,12 @@ final class ActivityView: Dashboard {
         }
         arrow(12,-1,Clock.calendar.component(.year,from:page.edges[0])>2000)
         arrow(w-44,1,page.edges.last!<=now)
-        rect(NSRect(x:52,y:nav,width:w-104,height:button),hot == 205 ? .controlBackgroundColor : track,7)
+        rect(NSRect(x:52,y:nav,width:w-104,height:button),hot == 205 ? edge : track,7)
         label(title,52,nav,w-104,button,ink,12,true,.center)
         drawAxes()
         drawGrid()
         drawStats(w)
+        drawHint()
     }
     private func drawAxes() {
         if mode == 1 {
@@ -381,7 +456,7 @@ final class ActivityView: Dashboard {
         let (lo,hi) = range(false)
         var peak = 1.0
         for cell in page.cells { peak = max(peak,Double(cell.tokens ?? 0)) }
-        let colors = [dark ? rgb(21,27,35) : rgb(239,242,245),rgb(3,58,22),rgb(25,108,46),rgb(46,160,67),rgb(86,211,100)]
+        let colors = [dark ? track : rgb(239,242,245),rgb(3,58,22),rgb(25,108,46),rgb(46,160,67),rgb(86,211,100)]
         let legend = foot-24, x = bounds.midX-38
         label("Меньше",x-74,legend-4,64,20,muted,12,false,.right)
         for i in colors.indices {
@@ -408,7 +483,7 @@ final class ActivityView: Dashboard {
         let pending = selecting && last == nil
         var title = ActivityPage.label(a,b,mode)
         if pending { title = first == nil ? "Выберите начало периода" : "Выберите конец периода" }
-        rect(NSRect(x:inset,y:foot,width:inner,height:button),hot == 207 || menuOpen ? .controlBackgroundColor : track,7)
+        rect(NSRect(x:inset,y:foot,width:inner,height:button),hot == 207 || menuOpen ? edge : track,7)
         if !pending && stats.reset != nil { star(24,foot+16) }
         label(title,32,foot,w-64,button,ink,12,true,.center)
         let dy: CGFloat = menuOpen ? -2 : 2
@@ -424,12 +499,12 @@ final class ActivityView: Dashboard {
             let active = selecting ? 2 : cumulative ? 1 : 0
             for i in items.indices {
                 let top = y+CGFloat(i)*(optionHeight+8)
-                rect(NSRect(x:inset,y:top,width:inner,height:optionHeight),hot==keys[i] ? .controlBackgroundColor : track,7)
+                rect(NSRect(x:inset,y:top,width:inner,height:optionHeight),hot==keys[i] ? edge : track,7)
                 label(items[i],inset,top,inner,optionHeight,i==active ? accent : ink,12,false,.center)
             }
             return
         }
-        rect(NSRect(x:inset,y:y,width:inner,height:summaryHeight),track,7)
+        rect(NSRect(x:inset,y:y,width:inner,height:summaryHeight),dark ? rgb(33,38,45) : track,7)
         if pending && first == nil {
             let t = y+(summaryHeight-72)/2
             label("Нажмите две ячейки",inset,t,inner,24,ink,12,true,.center)

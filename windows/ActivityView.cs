@@ -8,6 +8,16 @@ using System.Windows.Forms;
 using System.Collections.Generic;
 
 namespace CodexWeek {
+    internal static class WidgetStyle {
+        internal const int Button=32;
+        internal static Font Caption(float scale){return new Font("Segoe UI",11*scale,GraphicsUnit.Pixel);}
+        internal static Font Body(float scale){return new Font("Segoe UI",12*scale,GraphicsUnit.Pixel);}
+        internal static Font Heading(float scale){return new Font("Segoe UI Semibold",13*scale,GraphicsUnit.Pixel);}
+        internal static readonly Color Background=Color.FromArgb(13,17,23);
+        internal static readonly Color Card=Color.FromArgb(22,27,34);
+        internal static readonly Color Control=Color.FromArgb(40,46,54);
+        internal static readonly Color Hover=Color.FromArgb(61,68,77);
+    }
     internal sealed class ActivityPage {
         internal readonly int Mode,Columns,Rows;
         internal readonly DateTime Start,End;
@@ -81,7 +91,8 @@ namespace CodexWeek {
         float scale;
         Color ink,muted,accent,track,card,segment;
         Font normal,bold,digit;
-        readonly ToolTip help=new ToolTip{InitialDelay=380,ReshowDelay=100,AutoPopDelay=10000,ShowAlways=true};
+        readonly Timer help=new Timer();
+        bool showingHint;
         ActivityPage page;
         UsageBook book=new UsageBook();
         internal bool Empty{get{return book.Days.Count==0 && book.Hours.Count==0;}}
@@ -105,22 +116,28 @@ namespace CodexWeek {
             for(int i=0;i<tabs.Length;i++){
                 int start=(int)Math.Round(x);
                 x+=widths[i]+spare/(double)tabs.Length;
-                tabs[i]=Rectangle.FromLTRB(start,(int)Math.Round(44*scale),(int)Math.Round(x),(int)Math.Round(72*scale));
+                tabs[i]=Rectangle.FromLTRB(start,(int)Math.Round(52*scale),(int)Math.Round(x),(int)Math.Round((52+Button)*scale));
             }
         }
         internal const int CardWidth=288;
         internal bool HasFiveHour;
-        const int Inset=12,Inner=CardWidth-2*Inset,Button=32,Nav=84,Gutter=4;
+        const int Inset=12,Inner=CardWidth-2*Inset,Button=WidgetStyle.Button,Nav=96,Gutter=4;
         const int Side=12,Pitch=Side+Gutter;
         int LeftEdge {get{return (CardWidth-Pitch*page.Columns+Gutter+(mode==3?0:mode==1?32:48))/2;}}
         int GridTop {get{return Nav+Button+(mode==1||mode==3?32:16);}}
         internal int Foot {get{return GridTop+page.Rows*Pitch-Gutter+36;}}
-        internal int SummaryHeight {get{return HasFiveHour?112:88;}}
-        int OptionHeight {get{return HasFiveHour?32:24;}}
+        internal int SummaryHeight {get{return 3*Button+16;}}
+        int OptionHeight {get{return Button;}}
         internal int PanelHeight {get{return Foot+Button+8+SummaryHeight+12+8;}}
         internal bool ShowFive(Usage s){return HasFiveHour && s.Five.HasValue;}
         bool CanExport {get{return !Empty && (!selecting || last.HasValue);}}
         internal ActivityView(){
+            help.Tick+=delegate{
+                help.Stop();
+                showingHint=!showingHint && Visible && hot>=0;
+                if(showingHint){help.Interval=10000;help.Start();}
+                Invalidate();
+            };
             DoubleBuffered=true;TabStop=false;AccessibleName="Активность токенов";
             SetStyle(ControlStyles.ResizeRedraw,true);
             Rebuild();
@@ -129,16 +146,16 @@ namespace CodexWeek {
             if(size==scale && BackColor==back)return;
             scale=size;BackColor=back;ink=fg;muted=secondary;
             bool light=back.GetBrightness()>.5f;
-            card=light?Color.White:Color.FromArgb(13,17,23);
-            track=light?Color.FromArgb(234,238,242):Color.FromArgb(33,38,45);
-            segment=light?Color.White:Color.FromArgb(61,68,77);
+            card=light?Color.White:WidgetStyle.Card;
+            track=light?Color.FromArgb(234,238,242):WidgetStyle.Control;
+            segment=light?Color.White:WidgetStyle.Hover;
             if(!light){ink=Color.FromArgb(240,246,252);muted=Color.FromArgb(145,152,161);}
             accent=light?Color.FromArgb(0,93,176):Color.FromArgb(68,147,248);
             if(normal!=null){normal.Dispose();bold.Dispose();digit.Dispose();}
-            normal=new Font("Segoe UI",12f*size,GraphicsUnit.Pixel);
+            normal=WidgetStyle.Body(size);
             LayoutTabs();
-            bold=new Font("Segoe UI Semibold",12.6f*size,GraphicsUnit.Pixel);
-            digit=new Font("Segoe UI Semibold",10.5f*size,GraphicsUnit.Pixel);
+            bold=WidgetStyle.Heading(size);
+            digit=WidgetStyle.Caption(size);
             Invalidate();
         }
         protected override void Dispose(bool disposing){
@@ -154,7 +171,7 @@ namespace CodexWeek {
             bool hadPage=page!=null;
             int previous=hadPage?PanelHeight:0;
             page=new ActivityPage(book,mode,anchor);
-            hot=-1;Invalidate();
+            ClearHover();Invalidate();
             if(hadPage && (changed || previous!=PanelHeight) && Resized!=null)Resized();
         }
         internal void SelectMode(int m){
@@ -169,7 +186,7 @@ namespace CodexWeek {
             menuOpen=false;
             if(selecting&&first.HasValue&&!last.HasValue)last=t;
             else {if(last.HasValue)selecting=false;first=t;last=null;}
-            hot=-1;Invalidate();
+            ClearHover();Invalidate();
         }
         void Navigate(int delta){
             menuOpen=false;
@@ -202,8 +219,8 @@ namespace CodexWeek {
             if(scale<=0)return -1;
             float x=pt.X/scale-Inset,y=pt.Y/scale;
             if(x<0 || x>=Inner)return -1;
-            if(y>=4 && y<36 && x>=Inner-Button)return CanExport?201:-1;
-            if(y>=40 && y<76){
+            if(y>=8 && y<8+Button && x>=Inner-Button)return CanExport?201:-1;
+            if(y>=48 && y<88){
                 for(int i=0;i<tabs.Length;i++)if(tabs[i].Contains(pt))return 210+i;
                 return -1;
             }
@@ -221,34 +238,82 @@ namespace CodexWeek {
             for(int i=0;i<page.Cells.Length;i++)if(Box(i).Contains(x+Inset,y)&&page.Edges[i]<=DateTime.Now)return i;
             return -1;
         }
+        void ClearHover(){help.Stop();showingHint=false;hot=-1;}
+        protected override void OnVisibleChanged(EventArgs e){
+            if(!Visible)ClearHover();
+            base.OnVisibleChanged(e);
+        }
         protected override void OnMouseMove(MouseEventArgs e){
-            base.OnMouseMove(e);int hit=Hit(e.Location);
-            if(hot==hit)return;hot=hit;Cursor=hit>=0?Cursors.Hand:Cursors.Default;
-            string info=hit==201?"Скачать CSV за выбранный период":hit==202?"Сумма от начала календаря до выбранной ячейки включительно":
-                hit==205?"Вернуться к текущей дате":hit==203?"Раньше":hit==204?"Позже":hit==206?"Выберите первую и последнюю ячейку":
-                hit==207?"Выбрать период для сводки и CSV":"";
+            base.OnMouseMove(e);
+            int hit=Hit(e.Location);
+            if(hot==hit)return;
+            bool quick=showingHint;
+            ClearHover();hot=hit;Cursor=hit>=0?Cursors.Hand:Cursors.Default;
+            if(hit>=0 && hit<210){help.Interval=quick?100:380;help.Start();}
+            Invalidate();
+        }
+        string[] Hint(int hit){
             if(hit>=0 && hit<page.Cells.Length){
                 var u=page.Cells[hit];
-                info=selecting&&!last.HasValue?(first.HasValue&&!last.HasValue?"Выберите конец периода":"Выберите начало периода"):"Нажмите, чтобы закрепить значение";
-                info=ActivityPage.Label(page.Edges[hit],page.Edges[hit+1],mode)+"\n"+info;
-                if(u.Reset.HasValue)info+="\nСброс "+(u.Confirmed?"":"≈ ")+u.Reset.Value.ToString("d MMM HH:mm",Dates.Ru);
-                if(u.Account.HasValue)info+=u.LocalOnly>0?"\nДни без данных профиля дополнены локально":"\nТокены по данным профиля Codex";
-                if(u.Calls>0)info+="\nНа этом устройстве: "+u.Local.ToString("N0",Dates.Ru)+" токенов";
-                if(u.Millis>0||u.Limits!="")info+="\nВремя и расход лимитов — по локальным замерам";
+                var lines=new List<string>{ActivityPage.Label(page.Edges[hit],page.Edges[hit+1],mode)};
+                if(u.Reset.HasValue)lines.Add("Сброс "+(u.Confirmed?"":"≈ ")+u.Reset.Value.ToString("d MMM · HH:mm",Dates.Ru));
+                if(u.Account.HasValue)lines.Add(u.LocalOnly>0?"Токены из профиля и с устройства":"Токены из профиля Codex");
+                if(u.Calls>0)lines.Add("Локально: "+u.Local.ToString("N0",Dates.Ru)+" токенов");
+                if(u.Millis>0||u.Limits!="")lines.Add("Время и лимиты по локальным замерам");
+                lines.Add(selecting&&!last.HasValue?(first.HasValue?"Выберите конец периода":"Выберите начало периода"):"Нажмите, чтобы закрепить выбор");
+                return lines.ToArray();
             }
-            help.SetToolTip(this,info);Invalidate();
+            switch(hit){
+                case 201:return new[]{"Скачать CSV за выбранный период"};
+                case 202:return new[]{"Сумма с начала календаря","До выбранной ячейки включительно"};
+                case 203:return new[]{"Раньше"};
+                case 204:return new[]{"Позже"};
+                case 205:return new[]{"Вернуться к текущей дате"};
+                case 206:return new[]{"Выберите начало и конец периода"};
+                case 207:return new[]{"Выбрать период для сводки и CSV"};
+                default:return null;
+            }
         }
-        protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hot=-1;Invalidate();}
+        void DrawHint(Graphics g){
+            if(!showingHint)return;
+            var lines=Hint(hot);
+            if(lines==null)return;
+            bool cell=hot<page.Cells.Length;
+            int h=20+lines.Length*16;
+            int y=cell?Nav+Button-h:hot==201?48:hot>=206||hot==202?Foot-h-8:Nav+Button+8;
+            int w=0;
+            for(int i=0;i<lines.Length;i++){
+                var font=lines.Length==1?normal:i==0?bold:normal;
+                int width=TextRenderer.MeasureText(lines[i],font,Size.Empty,TabFlags).Width;
+                w=Math.Max(w,(int)Math.Ceiling(width/(4*scale))*4+24);
+            }
+            w=Math.Min(w,Inner);
+            int x=hot==203?Inset:hot==201||hot==204?CardWidth-Inset-w:(CardWidth-w)/2;
+            bool light=card.GetBrightness()>.5f;
+            int panelTop=cell?(h<=80?48:8):y;
+            if(cell){
+                x=Inset;w=Inner;
+                y=panelTop+(Nav+Button-panelTop-h)/2;
+                Block(g,new RectangleF(4,panelTop-4,CardWidth-8,Nav+Button-panelTop+8),card,4);
+            }else Block(g,new RectangleF(x,y+3,w,h),Color.FromArgb(65,0,0,0),8);
+            Block(g,new RectangleF(x,panelTop,w,cell?Nav+Button-panelTop:h),light?WidgetStyle.Card:WidgetStyle.Hover,8);
+            for(int i=0;i<lines.Length;i++){
+                var color=i==0?Color.FromArgb(240,246,252):cell&&i==lines.Length-1?Color.FromArgb(121,192,255):Color.FromArgb(201,209,217);
+                TextAt(g,lines[i],x+12,y+8+i*16+(i==0?0:4),w-24,lines.Length==1?20:16,color,i==0&&lines.Length>1);
+            }
+        }
+        protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);ClearHover();Invalidate();}
         protected override void OnMouseClick(MouseEventArgs e){
             base.OnMouseClick(e);
             if(e.Button==MouseButtons.Left)ActivateItem(Hit(e.Location));
         }
         internal void ActivateItem(int hit){
+            ClearHover();Invalidate();
             if(hit<0)return;
             if(hit==201){Export();return;}
-            if(hit==207){menuOpen=!menuOpen;hot=-1;Invalidate();return;}
+            if(hit==207){menuOpen=!menuOpen;return;}
             if(hit==202 || hit==206 || hit==208){
-                menuOpen=false;hot=-1;
+                menuOpen=false;
                 if(hit==206)first=null;else first=last??first;
                 last=null;selecting=hit==206;cumulative=hit==202;
                 Invalidate();return;
@@ -268,7 +333,7 @@ namespace CodexWeek {
                         File.WriteAllText(dialog.FileName,ActivityPage.Csv(book,a,b,mode),new UTF8Encoding(true));
                 }
             }catch(Exception){MessageBox.Show(FindForm(),"Не удалось сохранить CSV. Проверьте папку и повторите попытку.","Codex Week");}
-            finally{Saving=false;hot=-1;Invalidate();}
+            finally{Saving=false;ClearHover();Invalidate();}
         }
         void TextAt(Graphics g,string value,int x,int y,int width,int h,Color color,bool strong=false,bool center=false,bool small=false,bool right=false){
             var r=Rectangle.Round(new RectangleF(x*scale,y*scale,width*scale,h*scale));
@@ -304,20 +369,20 @@ namespace CodexWeek {
             Stroke(g,enabled?ink:Color.FromArgb(110,muted),new PointF(cx-2*dir,cy-4),new PointF(cx+2*dir,cy),new PointF(cx-2*dir,cy+4));
         }
         void Download(Graphics g){
-            const int cx=CardWidth-Inset-12;
-            Block(g,new RectangleF(cx-12,8,24,24),hot==201?segment:track,4);
+            const int cx=CardWidth-Inset-Button/2;
+            Block(g,new RectangleF(cx-Button/2,8,Button,Button),hot==201?segment:track,8);
             Color fg=CanExport?ink:Color.FromArgb(105,muted);
-            Stroke(g,fg,new PointF(cx,14),new PointF(cx,22));
-            Stroke(g,fg,new PointF(cx-4,18),new PointF(cx,22),new PointF(cx+4,18));
-            Stroke(g,fg,new PointF(cx-6,26),new PointF(cx+6,26));
+            Stroke(g,fg,new PointF(cx,18),new PointF(cx,26));
+            Stroke(g,fg,new PointF(cx-4,22),new PointF(cx,26),new PointF(cx+4,22));
+            Stroke(g,fg,new PointF(cx-6,30),new PointF(cx+6,30));
         }
         protected override void OnPaint(PaintEventArgs e){
             if(normal==null)return;
             var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
             Block(g,new RectangleF(0,0,CardWidth,PanelHeight-8),card,8);
-            TextAt(g,"Активность токенов",12,8,Inner-32,24,ink,true);
+            TextAt(g,"Активность токенов",12,8,Inner-40,Button,ink,true);
             Download(g);
-            Block(g,new RectangleF(Inset,40,Inner,36),track,8);
+            Block(g,new RectangleF(Inset,48,Inner,Button+8),track,8);
             for(int i=0;i<labels.Length;i++){
                 var tab=tabs[i];
                 if(i==mode || hot==210+i)Block(g,new RectangleF(tab.X/scale,tab.Y/scale,tab.Width/scale,tab.Height/scale),i==mode?Color.FromArgb(31,111,235):segment,6);
@@ -331,6 +396,7 @@ namespace CodexWeek {
             DrawAxes(g);
             DrawGrid(g);
             DrawStats(g);
+            DrawHint(g);
         }
         void DrawAxes(Graphics g){
             if(mode==1){
@@ -356,7 +422,7 @@ namespace CodexWeek {
             double peak=1;
             foreach(var c in page.Cells)peak=Math.Max(peak,c.Tokens??0);
             bool light=card.GetBrightness()>.5f;
-            var colors=new[]{light?Color.FromArgb(239,242,245):Color.FromArgb(21,27,35),
+            var colors=new[]{light?Color.FromArgb(239,242,245):WidgetStyle.Control,
                 Color.FromArgb(3,58,22),Color.FromArgb(25,108,46),Color.FromArgb(46,160,67),Color.FromArgb(86,211,100)};
             int legend=Foot-24;
             TextAt(g,"Меньше",32,legend-4,64,20,muted,false,false,false,true);
@@ -372,7 +438,7 @@ namespace CodexWeek {
                 else if(page.Edges[i]==a || page.Edges[i+1]==b)fill=Color.FromArgb(31,111,235);
                 else if((cumulative || last.HasValue) && (page.Edges[i]<a || page.Edges[i]>=b))fill=Color.FromArgb(100,fill);
                 Block(g,r,fill,2);
-                if(cell.Reset.HasValue && !future)Star(g,r.Left+Side/2,r.Top+Side/2,5);
+                if(cell.Reset.HasValue && !future)Star(g,r.Left+Side/2,r.Top+Side/2,4);
             }
         }
         void DrawStats(Graphics g){
@@ -383,7 +449,7 @@ namespace CodexWeek {
             string title=ActivityPage.Label(a,b,mode);
             if(pending)title=first.HasValue?"Выберите конец периода":"Выберите начало периода";
             Block(g,new RectangleF(Inset,y,Inner,Button),hot==207||menuOpen?segment:track,7);
-            if(!pending && s.Reset.HasValue)Star(g,24,y+16,5.6f);
+            if(!pending && s.Reset.HasValue)Star(g,24,y+16,4);
             TextAt(g,title,32,y,CardWidth-64,Button,ink,true,true);
             int dy=menuOpen?-2:2;
             Stroke(g,muted,new PointF(256,y+16-dy),new PointF(260,y+16+dy),new PointF(264,y+16-dy));
@@ -400,7 +466,7 @@ namespace CodexWeek {
                 }
                 return;
             }
-            Block(g,new RectangleF(Inset,y,Inner,SummaryHeight),track,7);
+            Block(g,new RectangleF(Inset,y,Inner,SummaryHeight),card.GetBrightness()>.5f?track:Color.FromArgb(33,38,45),7);
             if(pending && !first.HasValue){
                 y+=(SummaryHeight-72)/2;
                 TextAt(g,"Нажмите две ячейки",Inset,y,Inner,24,ink,true,true);

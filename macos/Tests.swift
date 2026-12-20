@@ -128,11 +128,11 @@ func runTests() throws {
     }
     let full = menu.actions["refresh"]!.frame.height
     let oldOptions = try JSONDecoder().decode(Options.self,from:Data(#"{"five":false,"week":true,"credits":true,"compact":true,"divider":true}"#.utf8))
-    check(!oldOptions.activity && oldOptions.compact && !oldOptions.five && oldOptions.credits)
+    check(oldOptions == Options(five:false,week:true,credits:true))
     check(menu.item.button?.title.trimmingCharacters(in: .whitespaces) == "8% / 68%")
     let gear = menu.actions["settings"]!
     check(gear.frame.width == gear.frame.height && gear.frame.minX > menu.actions["startup"]!.frame.maxX)
-    click("settings"); click("compact"); click("week"); click("credits")
+    click("settings"); check(menu.actions["compact"] == nil); click("week"); click("credits")
     check(menu.actions["divider"] == nil)
     click("activity");check(menu.options.activity);click("activity")
     validate()
@@ -140,9 +140,9 @@ func runTests() throws {
     check(Options.load(store) == menu.options)
     click("done")
     check(menu.item.button?.title.contains("8% / 47,5 кр.") == true)
-    check(menu.actions["refresh"]!.frame.height < full && !menu.content.view.subviews.contains { $0 is NSBox })
-    for mask in 0..<32 {
-        menu.options = Options(five: mask&1 != 0, week: mask&2 != 0, credits: mask&4 != 0, compact: mask&16 != 0, activity: mask&8 != 0)
+    check(menu.actions["refresh"]!.frame.height == full && full == 32 && !menu.content.view.subviews.contains { $0 is NSBox })
+    for mask in 0..<16 {
+        menu.options = Options(five: mask&1 != 0, week: mask&2 != 0, credits: mask&4 != 0, activity: mask&8 != 0)
         menu.paint()
         validate()
         check(menu.item.button?.title.trimmingCharacters(in: .whitespaces) == s.components(menu.options).map { $0.0 }.joined(separator: " / "))
@@ -201,8 +201,8 @@ func runTests() throws {
             menu.paint()
             RunLoop.main.run(until: Date().addingTimeInterval(0.25))
             try capture("Before")
-            for compact in [false, true] {
-                menu.options.compact = compact
+            for dark in [false, true] {
+                menu.content.view.appearance = dark ? NSAppearance(named:.darkAqua) : nil
                 menu.busy = true
                 menu.paint()
                 let button = menu.actions["refresh"]!
@@ -216,12 +216,12 @@ func runTests() throws {
                 }
                 RunLoop.main.run(until: Date().addingTimeInterval(0.32))
                 check(icon.angle != 0 && icon.frame == frame)
-                if !compact { try capture("Updating") }
+                if !dark { try capture("Updating") }
                 menu.busy = false
                 menu.paint()
                 check(!icon.spinning && icon.angle == 0)
             }
-            menu.options.compact = false
+            menu.content.view.appearance = nil
             sample.five = Window(remaining: 8, reset: sample.five?.reset)
             sample.week = Window(remaining: 68, reset: sample.week?.reset)
             sample.checked = date.addingTimeInterval(180)
@@ -279,6 +279,12 @@ func runTests() throws {
             menu.content.view.appearance = NSAppearance(named:.darkAqua)
             menu.paint()
             try capture("Dark")
+            menu.activity.hot = menu.activity.page.cells.firstIndex(where:{ $0.reset != nil }) ?? 0
+            RunLoop.main.run(until: Date().addingTimeInterval(0.55))
+            check(menu.activity.showingHint)
+            try capture("Hint")
+            menu.activity.hot = -1
+            check(!menu.activity.showingHint)
             menu.content.view.appearance = nil
             menu.paint()
             let view = menu.activity
@@ -287,11 +293,11 @@ func runTests() throws {
             measured.five = 0
             check(view.showFive(measured))
             menu.options.five = false; menu.paint()
-            check(!view.showFive(measured) && view.summaryHeight == 88)
+            check(!view.showFive(measured) && view.summaryHeight == 112)
             menu.options.five = true; menu.data?.five = nil; menu.paint()
-            check(!view.showFive(measured) && view.summaryHeight == 88)
+            check(!view.showFive(measured) && view.summaryHeight == 112)
             view.activateItem(207)
-            check(view.hit(NSPoint(x:120,y:view.foot+116)) == 206)
+            check(view.hit(NSPoint(x:120,y:view.foot+136)) == 206)
             view.activateItem(208)
             try capture("WeeklyOnly")
             menu.data = sample; menu.paint()

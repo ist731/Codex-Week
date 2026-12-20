@@ -1,19 +1,18 @@
 import Foundation
 
 struct Options: Codable, Equatable {
-    var five = true, week = true, credits = false, compact = false, activity = false
+    var five = true, week = true, credits = false, activity = false
 
-    // Older preferences have no activity flag. Their obsolete separator flag is ignored.
-    init(five: Bool = true, week: Bool = true, credits: Bool = false, compact: Bool = false, activity: Bool = false) {
+    // Older preferences have no activity flag. Their obsolete layout flags are ignored.
+    init(five: Bool = true, week: Bool = true, credits: Bool = false, activity: Bool = false) {
         self.five = five; self.week = week; self.credits = credits
-        self.compact = compact; self.activity = activity
+        self.activity = activity
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         five = try c.decodeIfPresent(Bool.self, forKey: .five) ?? true
         week = try c.decodeIfPresent(Bool.self, forKey: .week) ?? true
         credits = try c.decodeIfPresent(Bool.self, forKey: .credits) ?? false
-        compact = try c.decodeIfPresent(Bool.self, forKey: .compact) ?? false
         activity = try c.decodeIfPresent(Bool.self, forKey: .activity) ?? false
     }
 

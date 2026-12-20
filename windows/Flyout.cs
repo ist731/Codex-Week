@@ -31,12 +31,12 @@ namespace CodexWeek {
 
     internal sealed class Appearance {
         const string Key=@"HKEY_CURRENT_USER\Software\CodexWeek";
-        internal bool Hours=true,Week=true,Credits,Compact,Activity;
-        // Bit 8 belonged to the old separator. Reusing it would opt existing users in.
-        internal int Mask {get{return (Hours?1:0)|(Week?2:0)|(Credits?4:0)|(Compact?16:0)|(Activity?32:0);}}
+        internal bool Hours=true,Week=true,Credits,Activity;
+        // Reserve bits 8 and 16 for the retired divider and compact settings.
+        internal int Mask {get{return (Hours?1:0)|(Week?2:0)|(Credits?4:0)|(Activity?32:0);}}
         internal static Appearance Decode(int mask){
             if(mask<0 || mask>63)return new Appearance();
-            return new Appearance {Hours=(mask&1)!=0,Week=(mask&2)!=0,Credits=(mask&4)!=0,Compact=(mask&16)!=0,Activity=(mask&32)!=0};
+            return new Appearance {Hours=(mask&1)!=0,Week=(mask&2)!=0,Credits=(mask&4)!=0,Activity=(mask&32)!=0};
         }
         internal static Appearance Load(){
             try {return Decode((int)Registry.GetValue(Key,"Appearance",3));}
@@ -214,7 +214,6 @@ namespace CodexWeek {
                 Choice("Лимит на 5 часов",delegate{Options.Hours=!Options.Hours;}),
                 Choice("Недельный лимит",delegate{Options.Week=!Options.Week;}),
                 Choice("Баланс кредитов",delegate{Options.Credits=!Options.Credits;}),
-                Choice("Компактные кнопки",delegate{Options.Compact=!Options.Compact;}),
                 Choice("Активность токенов",delegate{Options.Activity=!Options.Activity;})
             };
             Done=Add("Готово",delegate{Configure(false);});
@@ -248,8 +247,7 @@ namespace CodexWeek {
         }
         bool Cards {get{return Expanded && !Confirming && (Hours!=null||Week!=null);}}
         int ExtraRows {get{return (Hours!=null && Week!=null?46:0)+(Balance!=null && (Hours!=null || Week!=null)?24:0);}}
-        int ButtonHeight {get{return Options.Compact?27:34;}}
-        int Gap {get{return Options.Compact?4:7;}}
+        const int ButtonHeight=WidgetStyle.Button,Gap=8;
         internal bool ShowActivity{get{return Options.Activity && Expanded && !Confirming && !Configuring;}}
         int ContentWidth {get{return ShowActivity?ActivityView.CardWidth:250;}}
         int ContentBottom {get{return (Cards?88:Balance!=null || ShowActivity?12:36)+(Balance!=null?44:0);}}
@@ -265,26 +263,26 @@ namespace CodexWeek {
             bool rescale=factor!=scale || isLight!=light;
             if(rescale){
                 factor=scale; isLight=light;
-                BackColor=light?Color.FromArgb(246,248,250):Color.FromArgb(1,4,9);
+                BackColor=light?Color.FromArgb(246,248,250):WidgetStyle.Background;
                 ink=light?Color.FromArgb(31,35,40):Color.FromArgb(240,246,252);
                 edge=light?Color.FromArgb(209,217,224):Color.FromArgb(61,68,77);
                 detail=light?Color.FromArgb(89,99,110):Color.FromArgb(145,152,161);
                 var old=new[]{normal,strong,body};
-                normal=new Font("Segoe UI",S(11.6),GraphicsUnit.Pixel);
-                strong=new Font("Segoe UI Semibold",S(12.4),GraphicsUnit.Pixel);
-                body=new Font("Segoe UI",S(12),GraphicsUnit.Pixel);
+                normal=WidgetStyle.Caption(factor);
+                strong=WidgetStyle.Heading(factor);
+                body=WidgetStyle.Body(factor);
                 foreach(Control control in Controls){
                     var b=control as ActionButton;
                     if(b==null)continue;
                     b.ScaleFactor=factor; b.BackColor=BackColor;b.Font=body;b.Ink=ink;
-                    b.Fill=light?Color.White:Color.FromArgb(33,38,45);
-                    b.Highlight=light?Color.FromArgb(234,238,242):Color.FromArgb(48,54,61);
+                    b.Fill=light?Color.White:WidgetStyle.Control;
+                    b.Highlight=light?Color.FromArgb(234,238,242):WidgetStyle.Hover;
                 }
                 foreach(Font f in old) if(f!=null) f.Dispose();
             }
             int step=ButtonHeight+Gap;
             int resetTop=RefreshTop+ButtonHeight+Gap;
-            int height=Configuring?38+Choices.Length*step+ButtonHeight+12:Confirming?242:
+            int height=Configuring?40+Choices.Length*step+ButtonHeight+12:Confirming?242:
                 (Expanded?resetTop+2*step:RefreshTop)+ButtonHeight+12;
             int w=S(ContentWidth+24),h=S(height);
             Rectangle screen=Screen.FromHandle(slot.Hwnd).Bounds;
@@ -306,10 +304,10 @@ namespace CodexWeek {
             startup.Bounds=new Rectangle(left,S(resetTop+step),full-bh-S(Gap),bh);
             Settings.Bounds=new Rectangle(w-left-bh,startup.Top,bh,bh);
             exit.Bounds=new Rectangle(left,S(resetTop+2*step),full,bh);
-            for(int i=0;i<Choices.Length;i++)Choices[i].Bounds=new Rectangle(left,S(38+i*step),full,bh);
-            Done.Bounds=new Rectangle(left,S(38+Choices.Length*step),full,bh);
-            BackButton.Bounds=new Rectangle(left,S(195),full,S(34));
-            AcceptChoice.Bounds=new Rectangle(left,S(154),full,S(34));
+            for(int i=0;i<Choices.Length;i++)Choices[i].Bounds=new Rectangle(left,S(40+i*step),full,bh);
+            Done.Bounds=new Rectangle(left,S(40+Choices.Length*step),full,bh);
+            BackButton.Bounds=new Rectangle(left,S(196),full,bh);
+            AcceptChoice.Bounds=new Rectangle(left,S(156),full,bh);
             UpdateControls();
             ResumeLayout();
         }
@@ -323,7 +321,7 @@ namespace CodexWeek {
             for(int i=0;i<Choices.Length;i++){
                 var button=Choices[i];
                 button.Visible=Configuring;
-                bool on=(Options.Mask & (1<<(i<3?i:i+1)))!=0;
+                bool on=(Options.Mask & (i==3?32:1<<i))!=0;
                 if(button.SwitchState!=on){button.SwitchState=on;button.Invalidate();}
                 button.AccessibleName=button.Text+(on?", включено":", выключено");
             }
@@ -345,7 +343,7 @@ namespace CodexWeek {
             TextRenderer.DrawText(g,value,f,new Rectangle(S(x),S(y),S(width),S(h)),color,flags);
         }
         void Card(Graphics g,Limit value,string title,int x,int w){
-            var bg=isLight?Color.White:Color.FromArgb(13,17,23);
+            var bg=isLight?Color.White:WidgetStyle.Card;
             var accent=value.Remaining<=20?(isLight?Color.FromArgb(207,34,46):Color.FromArgb(248,81,73)):
                 title=="Неделя"?ink:(isLight?Color.FromArgb(9,105,218):Color.FromArgb(68,147,248));
             using(var p=CodexWeek.Paint.Round(S(x),S(12),S(w),S(68),S(8)))
@@ -397,7 +395,7 @@ namespace CodexWeek {
             if(Balance!=null && Expanded){
                 int top=Cards?88:12;
                 using(var p=CodexWeek.Paint.Round(S(12),S(top),S(ContentWidth),S(36),S(8)))
-                using(var fill=new SolidBrush(isLight?Color.White:Color.FromArgb(13,17,23)))
+                using(var fill=new SolidBrush(isLight?Color.White:WidgetStyle.Card))
                 g.FillPath(fill,p);
                 Line(g,"Кредиты",strong,ink,24,top+8,92,20);
                 TextRenderer.DrawText(g,Balance,strong,new Rectangle(S(104),S(top+8),S(ContentWidth-104),S(20)),ink,

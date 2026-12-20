@@ -161,15 +161,18 @@ class InterfaceTests {
         if(!fly.Configuring || fly.RefreshButton.Visible || fly.ResetButton.Visible || !fly.Done.Visible)
             throw new Exception("settings navigation");
         if(scale==1.5f)Capture(fly,"Settings");
+        if(fly.Choices.Length!=4 || original!=Paint.Px(32,scale))throw new Exception("button layout");
         for(int i=1;i<4;i++)fly.Choices[i].PerformClick();
+        if(!fly.Options.Activity||fly.Choices[3].SwitchState!=true)throw new Exception("activity toggle");
+        fly.Choices[3].PerformClick();
         fly.Done.PerformClick();
-        if(fly.Configuring || fly.RefreshButton.Height>=original || saves!=3 || fly.Week!=null || fly.Hours==null ||
+        if(fly.Configuring || fly.RefreshButton.Height!=original || saves!=4 || fly.Week!=null || fly.Hours==null ||
             fly.Balance!="47,5" || !fly.ResetButton.Enabled || fly.Options.Activity)throw new Exception("settings state");
         if(scale==1.5f)Capture(fly,"CompactCredits");
         for(int mask=0;mask<64;mask++){
             fly.Options=Appearance.Decode(mask);
             fly.LayoutAt(anchor,slot,(mask&1)==1);
-            if(fly.Options.Mask!=(mask&~8))throw new Exception("preference round trip");
+            if(fly.Options.Mask!=(mask&~24))throw new Exception("preference round trip");
             foreach(Control child in fly.Controls)if(child.Visible){
                 if(!fly.ClientRectangle.Contains(child.Bounds))throw new Exception("clipped "+mask+" "+child.Text+" "+child.Bounds+" in "+fly.ClientRectangle);
                 foreach(Control other in fly.Controls)if(other.Visible && child!=other && child.Bounds.IntersectsWith(other.Bounds))
@@ -216,16 +219,25 @@ class InterfaceTests {
             if(across.Left-cell.Right!=4 || (m!=3 && down.Top-cell.Bottom!=4) || cell.Width!=12)
                 throw new Exception("inconsistent gutters");
             if(cell.Width!=cell.Height || fly.Activity.Bottom>=fly.RefreshButton.Top)throw new Exception("grid geometry");
-            if(scale==1.5f||scale==1f)Capture(fly,"Activity"+m+"-"+(int)(100*scale));
+            Capture(fly,"Activity"+m+"-"+(int)(100*scale));
+            if(m==1 && scale==1.5f){
+                var r=fly.Activity.Box((today-new DateTime(today.Year,today.Month,1).AddMonths(-2)).Days-6);
+                var pt=new Point((int)((r.Left+6)*scale),(int)((r.Top+6)*scale));
+                var move=typeof(ActivityView).GetMethod("OnMouseMove",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+                move.Invoke(fly.Activity,new object[]{new MouseEventArgs(MouseButtons.None,0,pt.X,pt.Y,0)});
+                var wait=System.Diagnostics.Stopwatch.StartNew();
+                while(wait.ElapsedMilliseconds<500){Application.DoEvents();System.Threading.Thread.Sleep(10);}
+                Capture(fly,"Hint");
+            }
         }
         var view=fly.Activity;
         var measured=new Usage{Five=0};
         if(!view.ShowFive(measured)||view.ShowFive(new Usage()))throw new Exception("missing or zero five-hour samples");
         fly.Options.Hours=false;fly.LayoutAt(anchor,slot,false);
-        if(view.ShowFive(measured)||view.SummaryHeight!=88)throw new Exception("hidden five-hour row");
+        if(view.ShowFive(measured)||view.SummaryHeight!=112)throw new Exception("hidden five-hour row");
         fly.Options.Hours=true;
         var saved=fly.Data.FiveHour;fly.Data.FiveHour=null;fly.LayoutAt(anchor,slot,false);
-        if(view.ShowFive(measured)||view.SummaryHeight!=88)throw new Exception("weekly only");
+        if(view.ShowFive(measured)||view.SummaryHeight!=112)throw new Exception("weekly only");
         if(scale==1.25f)Capture(fly,"WeeklyOnly");
         fly.Data.FiveHour=saved;fly.LayoutAt(anchor,slot,false);
         view.SelectMode(1);
@@ -251,7 +263,7 @@ class InterfaceTests {
         fly.SettingsChanged-=update;
         fly.Options=new Appearance();
         if(Appearance.Decode(99).Mask!=3)throw new Exception("invalid preference");
-        Console.WriteLine("32 option combinations and 32 legacy settings at {0}%",scale*100);
+        Console.WriteLine("16 option combinations and 48 legacy settings at {0}%",scale*100);
     }
     static void CheckBaseline(float scale){
         using(var tile=Paint.Meter(scale,68,false,false,8)){

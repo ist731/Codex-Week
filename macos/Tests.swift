@@ -123,6 +123,11 @@ func runTests() throws {
     }
     func validate() {
         let view = menu.content.view
+        let pixels = view.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 1
+        let line = (view.layer?.borderWidth ?? 0) * pixels * view.frame.width / view.bounds.width
+        check(abs(line - 1) < 0.01)
+        let dark = view.effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .darkAqua
+        check(abs((view.layer?.borderColor?.alpha ?? 0) - (dark ? 0.08 : 0.04)) < 0.001)
         for child in view.subviews { check(view.bounds.contains(child.frame)) }
         for a in menu.actions.values { check(a.superview?.bounds.contains(a.frame) == true) }
     }
@@ -278,6 +283,7 @@ func runTests() throws {
             try capture("Activity")
             menu.content.view.appearance = NSAppearance(named:.darkAqua)
             menu.paint()
+            validate()
             try capture("Dark")
             menu.activity.hot = menu.activity.page.cells.firstIndex(where:{ $0.reset != nil }) ?? 0
             RunLoop.main.run(until: Date().addingTimeInterval(0.55))

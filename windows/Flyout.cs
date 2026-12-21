@@ -360,6 +360,13 @@ namespace CodexWeek {
             base.OnPaint(e);
             var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
             if(strong==null) return;
+            // Align the stroke with the outermost physical pixels at every DPI.
+            var oldPixelOffset=g.PixelOffsetMode;
+            g.PixelOffsetMode=PixelOffsetMode.Half;
+            using(var rim=CodexWeek.Paint.Round(.5f,.5f,ClientSize.Width-1,ClientSize.Height-1,S(10)-.5f))
+            using(var pen=new Pen(isLight?Color.FromArgb(10,Color.Black):Color.FromArgb(20,Color.White),1f))
+                g.DrawPath(pen,rim);
+            g.PixelOffsetMode=oldPixelOffset;
             if(Configuring){
                 Line(g,"Настройки",strong,ink,14,9,248,20);
                 return;

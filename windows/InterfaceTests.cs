@@ -23,6 +23,7 @@ class InterfaceTests {
                 fly.LayoutAt(anchor,slot,false);
                 fly.Opacity=0;
                 fly.Show();
+                CheckRim(fly,anchor,slot);
                 TestPlus(fly,f,anchor,slot);
                 TestSettings(fly,f,anchor,slot);
                 fly.Data=data;fly.Updated=now;fly.Expanded=false;fly.LayoutAt(anchor,slot,false);
@@ -106,6 +107,23 @@ class InterfaceTests {
             Application.Run();
         }
         if(failure!=null)throw new InvalidOperationException(failure.ToString());
+    }
+    static void CheckRim(Flyout fly,Rectangle anchor,Bar.Slot slot){
+        foreach(bool light in new[]{true,false}){
+            fly.LayoutAt(anchor,slot,light);
+            using(var bitmap=new Bitmap(fly.Width,fly.Height)){
+                fly.DrawToBitmap(bitmap,fly.ClientRectangle);
+                int w=bitmap.Width,h=bitmap.Height;
+                var expected=light?Color.FromArgb(236,238,240):Color.FromArgb(32,36,41);
+                foreach(var pos in new[]{new Point(0,h/2),new Point(w-1,h/2),new Point(w/2,0),new Point(w/2,h-1)}){
+                    var p=bitmap.GetPixel(pos.X,pos.Y);
+                    if(Math.Abs(p.R-expected.R)>1 || Math.Abs(p.G-expected.G)>1 || Math.Abs(p.B-expected.B)>1)
+                        throw new Exception("Rim at "+pos+" was "+p);
+                    int x=Math.Max(1,Math.Min(w-2,pos.X)),y=Math.Max(1,Math.Min(h-2,pos.Y));
+                    if(bitmap.GetPixel(x,y).ToArgb()!=fly.BackColor.ToArgb())throw new Exception("Rim wider than 1px");
+                }
+            }
+        }
     }
     static void TestPlus(Flyout fly,float scale,Rectangle anchor,Bar.Slot slot){
         var date=new DateTimeOffset(2026,12,16,11,6,0,TimeSpan.FromHours(3));

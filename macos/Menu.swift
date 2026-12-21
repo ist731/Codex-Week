@@ -52,6 +52,25 @@ final class Action: NSButton {
     @objc func runAction() { if isEnabled { handler() } }
 }
 
+private final class MenuSurface: NSView {
+    func updateRim() {
+        let dark = effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .darkAqua
+        let pixels = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 1
+        let fit = frame.width > 0 && bounds.width > 0 ? frame.width / bounds.width : 1
+        layer?.cornerRadius = 10
+        layer?.borderWidth = 1 / (pixels * fit)
+        layer?.borderColor = (dark ? NSColor.white.withAlphaComponent(0.08) : NSColor.black.withAlphaComponent(0.04)).cgColor
+    }
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        updateRim()
+    }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateRim()
+    }
+}
+
 final class Menu: NSObject, NSPopoverDelegate {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     let pop = NSPopover()
@@ -80,7 +99,7 @@ final class Menu: NSObject, NSPopoverDelegate {
         super.init()
         pop.behavior = .transient
         pop.delegate = self
-        content.view = NSView()
+        content.view = MenuSurface()
         pop.contentViewController = content
         pop.animates = false
         activity.resize = { [weak self] in self?.paint() }
@@ -423,6 +442,7 @@ final class Menu: NSObject, NSPopoverDelegate {
         let fitted = NSSize(width:floor(size.width*scale),height:floor(size.height*scale))
         view.setFrameSize(fitted)
         view.bounds = NSRect(origin:.zero,size:size)
+        (view as? MenuSurface)?.updateRim()
         for (child, top, w, height) in rows {
             child.frame = NSRect(x: 12, y: size.height - top - height, width: w, height: height)
             view.addSubview(child)

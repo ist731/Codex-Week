@@ -238,6 +238,20 @@ class InterfaceTests {
                 throw new Exception("inconsistent gutters");
             if(cell.Width!=cell.Height || fly.Activity.Bottom>=fly.RefreshButton.Top)throw new Exception("grid geometry");
             Capture(fly,"Activity"+m+"-"+(int)(100*scale));
+            fly.LayoutAt(anchor,slot,true);
+            using(var image=new Bitmap(fly.Activity.Width,fly.Activity.Height)){
+                fly.Activity.DrawToBitmap(image,fly.Activity.ClientRectangle);
+                float factor=image.Width/(float)ActivityView.CardWidth;
+                int previous=256;
+                for(int level=0;level<5;level++){
+                    var c=image.GetPixel((int)((112+level*16)*factor),(int)((fly.Activity.Foot-18)*factor));
+                    if(c.ToArgb()!=WidgetStyle.LightActivity[level].ToArgb() || c.G>=previous ||
+                        (level>0 && (c.G<=c.R || c.G<=c.B)))throw new Exception("Light activity palette "+level+" "+c);
+                    previous=c.G;
+                }
+            }
+            if(scale==1.5f)Capture(fly,"LightActivity"+m);
+            fly.LayoutAt(anchor,slot,false);
             if(m==1 && scale==1.5f){
                 var r=fly.Activity.Box((today-new DateTime(today.Year,today.Month,1).AddMonths(-2)).Days-6);
                 var pt=new Point((int)((r.Left+6)*scale),(int)((r.Top+6)*scale));

@@ -280,6 +280,16 @@ func runTests() throws {
             check(ActivityPage.csv(book,low,high,0).components(separatedBy:"\r\n").count == 27)
             let csv = ActivityPage.csv(book,low,high,1)
             check(csv.components(separatedBy:"\r\n").count == 27 && csv.contains("Итого;;137200;137200"))
+            menu.content.view.appearance = NSAppearance(named:.aqua)
+            menu.paint()
+            validate()
+            let colors = menu.activity.activityColors
+            check(colors.count == 5)
+            for i in 1..<colors.count {
+                let c = colors[i]
+                check(c.greenComponent > c.redComponent && c.greenComponent > c.blueComponent)
+                check(c.greenComponent < colors[i-1].greenComponent)
+            }
             try capture("Activity")
             menu.content.view.appearance = NSAppearance(named:.darkAqua)
             menu.paint()

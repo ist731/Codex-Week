@@ -17,6 +17,13 @@ namespace CodexWeek {
         internal static readonly Color Card=Color.FromArgb(22,27,34);
         internal static readonly Color Control=Color.FromArgb(40,46,54);
         internal static readonly Color Hover=Color.FromArgb(61,68,77);
+        internal static readonly Color[] LightActivity={
+            Color.FromArgb(239,242,245),Color.FromArgb(183,231,196),Color.FromArgb(117,210,143),
+            Color.FromArgb(53,180,89),Color.FromArgb(22,132,60)
+        };
+        internal static readonly Color[] DarkActivity={
+            Control,Color.FromArgb(3,58,22),Color.FromArgb(25,108,46),Color.FromArgb(46,160,67),Color.FromArgb(86,211,100)
+        };
     }
     internal sealed class ActivityPage {
         internal readonly int Mode,Columns,Rows;
@@ -421,9 +428,7 @@ namespace CodexWeek {
             DateTime a,b;Range(false,out a,out b);
             double peak=1;
             foreach(var c in page.Cells)peak=Math.Max(peak,c.Tokens??0);
-            bool light=card.GetBrightness()>.5f;
-            var colors=new[]{light?Color.FromArgb(239,242,245):WidgetStyle.Control,
-                Color.FromArgb(3,58,22),Color.FromArgb(25,108,46),Color.FromArgb(46,160,67),Color.FromArgb(86,211,100)};
+            var colors=card.GetBrightness()>.5f?WidgetStyle.LightActivity:WidgetStyle.DarkActivity;
             int legend=Foot-24;
             TextAt(g,"Меньше",32,legend-4,64,20,muted,false,false,false,true);
             for(int i=0;i<colors.Length;i++)Block(g,new RectangleF(106+i*16,legend,12,12),colors[i],3);

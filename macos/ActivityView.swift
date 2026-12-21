@@ -452,11 +452,15 @@ final class ActivityView: Dashboard {
             }
         }
     }
+    var activityColors: [NSColor] {
+        if dark { return [track,rgb(3,58,22),rgb(25,108,46),rgb(46,160,67),rgb(86,211,100)] }
+        return [rgb(239,242,245),rgb(183,231,196),rgb(117,210,143),rgb(53,180,89),rgb(22,132,60)]
+    }
     private func drawGrid() {
         let (lo,hi) = range(false)
         var peak = 1.0
         for cell in page.cells { peak = max(peak,Double(cell.tokens ?? 0)) }
-        let colors = [dark ? track : rgb(239,242,245),rgb(3,58,22),rgb(25,108,46),rgb(46,160,67),rgb(86,211,100)]
+        let colors = activityColors
         let legend = foot-24, x = bounds.midX-38
         label("Меньше",x-74,legend-4,64,20,muted,12,false,.right)
         for i in colors.indices {
